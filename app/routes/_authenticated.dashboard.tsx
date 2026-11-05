@@ -10,7 +10,7 @@
 import { Form, redirect, useOutletContext } from "react-router";
 import type { Route } from "./+types/_authenticated.dashboard";
 import type { AuthenticatedOutletContext } from "./_authenticated";
-import { getSessionUser, logout } from "../.server/auth";
+import { getSessionUser, logout } from "../.server/auth/service";
 import { assertSameOrigin, clearSessionCookies } from "../.server/auth/http";
 
 export async function action({ request }: Route.ActionArgs) {

@@ -1,6 +1,6 @@
 # Project instructions
 
-- Do not create trivial helper files just to hold constants, schemas, or one-off exports.
-- Prefer keeping code co-located in one area and next to the module that owns it.
-- Add a separate file only when it is needed by multiple independent consumers, represents a clear boundary, or is explicitly requested.
-- Before introducing a “shared” file, ask whether the logic can live in the existing owning module instead.
+- Write code in one file and one function until splitting into more functions or files becomes obvious and necessary.
+- Only create a function if the code is needed in multiple locations; even still, if the needed code is almost trivial or a one-liner, it can be duplicated
+- Only add a new file when it serves multiple consumers or marks a clear boundary.
+- No barrel files (`index.ts`/`index.tsx`) — import directly from the owning module.

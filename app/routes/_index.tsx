@@ -9,7 +9,7 @@
  */
 import { Link } from "react-router";
 import type { Route } from "./+types/_index";
-import { getSessionUser } from "../.server/auth";
+import { getSessionUser } from "../.server/auth/service";
 
 export function loader({ request }: Route.LoaderArgs) {
   try {
@@ -23,11 +23,10 @@ export function loader({ request }: Route.LoaderArgs) {
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "Self-hosted Auth" },
+    { title: "Home" },
     {
       name: "description",
-      content:
-        "A minimal, self-hosted authentication service for same-origin apps.",
+      content: "What is set up right now.",
     },
   ];
 }
@@ -42,9 +41,9 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(230,0,0,0.16),transparent_42%),linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:auto,44px_44px,44px_44px] select-none"
       />
 
-      <header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">
+      <header className="relative z-10 flex items-center justify-between px-6 py-4 sm:px-10">
         <span className="font-mono text-xs tracking-[0.22em] text-white/45 uppercase">
-          auth service
+          home
         </span>
         <Link
           className="font-mono text-xs tracking-[0.18em] text-white/45 uppercase transition-colors hover:text-white"
@@ -54,24 +53,44 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         </Link>
       </header>
 
-      <section className="relative z-10 flex flex-1 items-center px-6 py-16 sm:px-10 lg:px-20">
-        <div className="max-w-3xl">
-          <p className="text-maroon-400 font-mono text-xs tracking-[0.25em] uppercase">
-            self-hosted · same-origin · minimal
+      <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-10 sm:px-10">
+        <div className="w-full max-w-2xl">
+          <p className="font-mono text-[10px] tracking-[0.25em] text-white/35 uppercase">
+            set up
           </p>
 
-          <h1 className="mt-5 text-4xl leading-[1.05] font-semibold tracking-tight text-balance text-gray-50 sm:text-6xl lg:text-7xl">
-            Simple authentication you can clone and run.
-          </h1>
+          <ol className="mt-4 border-t border-white/8">
+            {[
+            { index: "01", label: "signup", detail: "public registration" },
+            { index: "02", label: "login", detail: "email + password" },
+            { index: "03", label: "sessions", detail: "jwt access + refresh cookies" },
+            { index: "04", label: "token rotation", detail: "refresh tokens rotate on use" },
+            { index: "05", label: "sign out", detail: "revokes tokens, clears cookies" },
+            { index: "06", label: "password reset", detail: "single-use, expiring tokens" },
+            { index: "07", label: "introspection api", detail: "session check for other services" },
+            { index: "08", label: "protected dashboard", detail: "pathless guard layout" },
+            { index: "09", label: "sqlite storage", detail: "./data/auth.db, built-in driver" },
+            { index: "10", label: "rate limiting", detail: "in-memory, per ip + email" },
+          ].map((item) => (
+            <li
+              key={item.index}
+              className="group flex items-baseline gap-4 border-b border-white/8 py-2.5 transition-colors hover:bg-white/[0.02] sm:gap-6"
+            >
+              <span className="w-6 shrink-0 font-mono text-[10px] text-maroon-400/80 tabular-nums">
+                {item.index}
+              </span>
+              <span className="text-sm font-medium tracking-tight text-gray-50 transition-colors group-hover:text-white">
+                {item.label}
+              </span>
+              <span className="ml-auto hidden text-right font-mono text-[10px] tracking-wide text-white/35 transition-colors group-hover:text-white/55 sm:block">
+                {item.detail}
+              </span>
+            </li>
+          ))}
+        </ol>
 
-          <p className="mt-6 max-w-xl text-lg leading-8 text-pretty text-white/60">
-            A small auth service with signup, login, sessions, rotating refresh
-            tokens, revocation, and password reset — built to be embedded in
-            same-origin apps and reused by the services around them.
-          </p>
-
-          {user ? (
-            <div className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+        {user ? (
+            <div className="mt-6 rounded-lg border border-white/10 bg-white/[0.03] p-4">
               <p className="text-maroon-400 font-mono text-[10px] tracking-[0.2em] uppercase">
                 signed in as {user.name}
               </p>
@@ -81,22 +100,22 @@ export default function Page({ loaderData }: Route.ComponentProps) {
               </p>
               <Link
                 to="/dashboard"
-                className="bg-maroon-600 hover:bg-maroon-500 focus-visible:outline-maroon-400 mt-5 inline-block rounded-lg px-5 py-3 font-mono text-sm text-white shadow-[0_0_36px_-10px_rgba(255,26,26,0.7)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="bg-maroon-600 hover:bg-maroon-500 focus-visible:outline-maroon-400 mt-5 inline-block rounded-md px-4 py-2 font-mono text-xs text-white shadow-[0_0_30px_-10px_rgba(255,26,26,0.7)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 go to your dashboard →
               </Link>
             </div>
           ) : (
-            <div className="mt-8 flex flex-wrap gap-3">
+            <div className="mt-6 flex flex-wrap gap-2">
               <Link
                 to="/signup"
-                className="bg-maroon-600 hover:bg-maroon-500 focus-visible:outline-maroon-400 rounded-lg px-5 py-3 font-mono text-sm text-white shadow-[0_0_36px_-10px_rgba(255,26,26,0.7)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="bg-maroon-600 hover:bg-maroon-500 focus-visible:outline-maroon-400 rounded-md px-4 py-2 font-mono text-xs text-white shadow-[0_0_30px_-10px_rgba(255,26,26,0.7)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 create account →
               </Link>
               <Link
                 to="/login"
-                className="focus-visible:outline-maroon-400 rounded-lg border border-white/10 px-5 py-3 font-mono text-sm text-white/65 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="focus-visible:outline-maroon-400 rounded-md border border-white/10 px-4 py-2 font-mono text-xs text-white/65 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 sign in
               </Link>
@@ -105,10 +124,10 @@ export default function Page({ loaderData }: Route.ComponentProps) {
         </div>
       </section>
 
-      <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-6 py-5 font-mono text-[9px] tracking-[0.2em] text-white/25 uppercase sm:px-10 sm:text-[10px]">
-        <span>{user ? "session active" : "self-hosted auth"}</span>
-        <span className="hidden sm:inline">jwt · sqlite · same-origin</span>
-        <span>clone & configure</span>
+      <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-6 py-4 font-mono text-[9px] tracking-[0.2em] text-white/25 uppercase sm:px-10 sm:text-[10px]">
+        <span>{user ? "session active" : "in progress"}</span>
+        <span className="hidden sm:inline">account · session · reset</span>
+        <span>more to come</span>
       </footer>
     </main>
   );

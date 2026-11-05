@@ -1,5 +1,5 @@
 {
-  "name": "snowbit",
+  "name": "app",
   "private": true,
   "type": "module",
   "scripts": {

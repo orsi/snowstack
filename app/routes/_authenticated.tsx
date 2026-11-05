@@ -8,7 +8,8 @@
  */
 import { Outlet, redirect } from "react-router";
 import type { Route } from "./+types/_authenticated";
-import { getSessionUser, type PublicUser } from "../.server/auth";
+import { getSessionUser } from "../.server/auth/service";
+import type { PublicUser } from "../.server/auth/http";
 
 export type AuthenticatedOutletContext = {
   user: PublicUser;
