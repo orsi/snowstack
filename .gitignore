@@ -1,0 +1,13 @@
+# OS noise and local environment files. Never commit secrets or local config.
+.DS_Store
+.env
+
+# Dependencies are installed from package-lock.json.
+/node_modules/
+
+# React Router generated runtime/types and build output.
+/.react-router/
+/build/
+
+# SQLite data written by the auth service. Contains account hashes and tokens.
+/data/

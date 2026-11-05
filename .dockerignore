@@ -1,0 +1,11 @@
+# Generated React Router runtime/types are recreated by dev and build.
+.react-router
+
+# Build output is recreated by npm run build; don't ship stale artifacts into context.
+build
+
+# Dependencies are installed inside the image from package-lock.json.
+node_modules
+
+# Docs are useful in the repo but not needed inside the image.
+README.md

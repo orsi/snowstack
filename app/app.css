@@ -1,0 +1,53 @@
+/*
+ * Global styles and design tokens.
+ *
+ * Tailwind v4 reads @theme variables to generate utilities (e.g.
+ * --color-maroon-600 -> bg-maroon-600). The maroon scale intentionally shares
+ * the same hue family so links, buttons, and glows feel related.
+ */
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --color-maroon: #800000;
+  --color-maroon-50: #faf5f5;
+  --color-maroon-100: #f7e8e8;
+  --color-maroon-200: #f4c2c2;
+  --color-maroon-300: #f69292;
+  --color-maroon-400: #fb5656;
+  --color-maroon-500: #ff1a1a;
+  --color-maroon-600: #e60000;
+  --color-maroon-700: #b80505;
+  --color-maroon-800: #830707;
+  --color-maroon-900: #5e0808;
+  --color-maroon-950: #370606;
+
+  --animate-blink: blink 750ms infinite steps(1, start);
+  @keyframes blink {
+    50% {
+      background: transparent;
+    }
+  }
+}
+
+/*
+ * Base document behavior. `overflow-x-hidden` prevents decorative absolutely
+ * positioned elements from creating a horizontal scrollbar on small screens;
+ * `::selection` keeps user-highlighted text aligned with the maroon palette.
+ */
+@layer base {
+  body {
+    @apply overflow-x-hidden bg-black text-gray-50;
+  }
+
+  ::selection {
+    background: var(--color-maroon-600);
+    color: #fff;
+  }
+
+  a {
+    @apply text-maroon-400;
+  }
+}
