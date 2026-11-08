@@ -35,23 +35,11 @@ export default function Page({ loaderData }: Route.ComponentProps) {
   const { user } = loaderData;
 
   return (
-    <main className="relative flex min-h-svh flex-col overflow-hidden bg-black">
+    <main className="relative flex flex-1 flex-col overflow-hidden bg-black">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(230,0,0,0.16),transparent_42%),linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:auto,44px_44px,44px_44px] select-none"
       />
-
-      <header className="relative z-10 flex items-center justify-between px-6 py-4 sm:px-10">
-        <span className="font-mono text-xs tracking-[0.22em] text-white/45 uppercase">
-          home
-        </span>
-        <Link
-          className="font-mono text-xs tracking-[0.18em] text-white/45 uppercase transition-colors hover:text-white"
-          to={user ? "/dashboard" : "/login"}
-        >
-          {user ? "dashboard →" : "sign in →"}
-        </Link>
-      </header>
 
       <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-10 sm:px-10">
         <div className="w-full max-w-2xl">

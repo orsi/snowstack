@@ -17,7 +17,16 @@ export type AuthenticatedOutletContext = {
 
 export function loader({ request }: Route.LoaderArgs) {
   const user = getSessionUser(request);
-  if (!user) throw redirect("/login");
+  if (!user) {
+    const url = new URL(request.url);
+    // Single-fetch data requests hit <path>.data URLs; drop the suffix so
+    // returnTo is the page itself, not its data endpoint.
+    const pathname = url.pathname.endsWith(".data")
+      ? url.pathname.slice(0, -".data".length)
+      : url.pathname;
+    const returnTo = pathname + url.search;
+    throw redirect(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+  }
   return { user };
 }
 

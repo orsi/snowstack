@@ -3,9 +3,10 @@
  *
  * The page collects name/email/password; the action performs the same-origin
  * check, parses form data, and delegates identity creation to the auth service.
- * On success it redirects to /dashboard with session cookies set.
+ * On success it redirects to the requested returnTo path (or /dashboard) with
+ * session cookies set.
  */
-import { data, Form, Link, redirect } from "react-router";
+import { data, Form, Link, redirect, useSearchParams } from "react-router";
 import type { Route } from "./+types/signup";
 import { AuthError } from "../.server/auth/errors";
 import { assertSameOrigin, setSessionCookies } from "../.server/auth/http";
@@ -21,6 +22,13 @@ export async function action({ request }: Route.ActionArgs) {
       email: form.get("email"),
       password: form.get("password"),
     };
+    const returnToParam = form.get("returnTo");
+    const returnTo =
+      typeof returnToParam === "string" &&
+      returnToParam.startsWith("/") &&
+      !returnToParam.startsWith("//")
+        ? returnToParam
+        : "/dashboard";
 
     if (input.password !== form.get("confirmPassword")) {
       return data({ error: "Passwords do not match" }, { status: 400 });
@@ -29,7 +37,7 @@ export async function action({ request }: Route.ActionArgs) {
     const { session } = await signup(input, clientIp(request));
     const headers = new Headers();
     setSessionCookies(headers, session);
-    return redirect("/dashboard", { headers });
+    return redirect(returnTo, { headers });
   } catch (error) {
     if (error instanceof AuthError) {
       return data({ error: error.message }, { status: error.status });
@@ -39,6 +47,10 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function Page({ actionData }: Route.ComponentProps) {
+  const [searchParams] = useSearchParams();
+  const returnTo = searchParams.get("returnTo") ?? "";
+  const returnToQuery = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : "";
+
   return (
     <main className="m-auto w-full max-w-sm px-4 py-12">
       <h1 className="text-2xl font-semibold">Create your account</h1>
@@ -47,6 +59,7 @@ export default function Page({ actionData }: Route.ComponentProps) {
       </p>
 
       <Form method="post" className="mt-6 flex flex-col gap-4">
+        {returnTo ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
         <div className="flex flex-col">
           <label className="text-sm" htmlFor="name">
             Name
@@ -123,7 +136,7 @@ export default function Page({ actionData }: Route.ComponentProps) {
       </Form>
 
       <p className="mt-4 text-sm text-white/55">
-        Already have an account? <Link to="/login">Sign in</Link>
+        Already have an account? <Link to={`/login${returnToQuery}`}>Sign in</Link>
       </p>
     </main>
   );

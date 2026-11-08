@@ -71,6 +71,22 @@ export const AUTH_SCHEMA = `
     ON access_token_revocations(expires_at);
   CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id
     ON password_reset_tokens(user_id);
+
+  -- Domains registered through this app, tied to the registering user.
+  -- registered_at is unix seconds. expires_at is left as the registrar's
+  -- date string and is filled in later via the registrar get-domain call
+  -- ("refresh" on the domains page).
+  CREATE TABLE IF NOT EXISTS domains (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    domain TEXT NOT NULL UNIQUE,
+    order_id TEXT,
+    status TEXT NOT NULL DEFAULT 'registered',
+    registered_at INTEGER NOT NULL,
+    expires_at TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_domains_user_id ON domains(user_id);
 `;
 
 /**

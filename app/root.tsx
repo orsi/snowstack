@@ -8,17 +8,96 @@
  */
 import "./app.css";
 import {
+  Form,
   isRouteErrorResponse,
+  Link,
   Links,
   Meta,
   Outlet,
+  redirect,
   Scripts,
   ScrollRestoration,
 } from "react-router";
 import type { Route } from "./+types/root";
+import { getSessionUser, logout } from "./.server/auth/service";
+import { assertSameOrigin, clearSessionCookies } from "./.server/auth/http";
 
-export default function App() {
-  return <Outlet />;
+export function loader({ request }: Route.LoaderArgs) {
+  try {
+    return { user: getSessionUser(request) };
+  } catch (error) {
+    console.warn("[root] Unable to read session for navigation", error);
+    return { user: null };
+  }
+}
+
+export async function action({ request }: Route.ActionArgs) {
+  assertSameOrigin(request);
+  const form = await request.formData();
+  if (form.get("intent") !== "logout") {
+    return new Response("Unknown action", { status: 400 });
+  }
+  logout(request);
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  clearSessionCookies(headers);
+  return redirect("/", { headers });
+}
+
+export default function App({ loaderData }: Route.ComponentProps) {
+  const { user } = loaderData;
+
+  return (
+    <>
+      <nav className="flex flex-wrap items-center gap-4 border-b border-white/10 px-4 py-2 text-sm">
+        <div className="flex items-center gap-4">
+          {/* Public routes */}
+          <Link to="/" className="font-medium text-white">
+            Home
+          </Link>
+          <Link to="/domains/search" className="text-white/70 hover:text-white">
+            Domain search
+          </Link>
+          {user && (
+            <>
+              <span aria-hidden className="h-4 w-px bg-white/15" />
+              {/* Authenticated routes */}
+              <Link to="/dashboard" className="text-maroon-300/80 hover:text-maroon-300">
+                Dashboard
+              </Link>
+              <Link to="/dashboard/domains" className="text-maroon-300/80 hover:text-maroon-300">
+                Domains
+              </Link>
+            </>
+          )}
+        </div>
+
+        <div className="ml-auto flex items-center gap-3">
+          <Link to="/services" className="text-white/70 hover:text-white">
+            Services
+          </Link>
+          {user ? (
+            <>
+              <span className="text-white/45">{user.email}</span>
+              <Form method="post" action="/">
+                <input type="hidden" name="intent" value="logout" />
+                <button type="submit" className="cursor-pointer text-white/70 hover:text-white">
+                  Log out
+                </button>
+              </Form>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              className="bg-maroon-600 hover:bg-maroon-500 rounded px-3 py-1.5 text-sm font-medium text-white transition-colors"
+            >
+              Sign in
+            </Link>
+          )}
+        </div>
+      </nav>
+      <Outlet />
+    </>
+  );
 }
 
 /**
