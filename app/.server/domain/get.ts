@@ -17,36 +17,32 @@ export type DomainInfo = {
   updatedAt: string | null;
   autoRenew: boolean;
   letExpire: boolean;
+  lockState: boolean | null;
   nameservers: string[];
   raw: Record<string, unknown>;
-};
-
-export type GetDomainInput = {
-  domain: string;
-  /** The signed-in user whose local record should be updated. */
-  userId: string;
 };
 
 /**
  * Returns null when the domain is not recorded for this user.
  */
 export async function getDomain(
-  input: GetDomainInput,
+  domain: string,
+  userId: string,
 ): Promise<DomainInfo | null> {
-  const domain = input.domain.trim().toLowerCase();
+  const normalizedDomain = domain.trim().toLowerCase();
   const owned = getDb()
     .prepare("SELECT 1 FROM domains WHERE user_id = ? AND domain = ?")
-    .get(input.userId, domain);
+    .get(userId, normalizedDomain);
   if (!owned) return null;
 
-  const info = await openSrsGetDomain(domain);
+  const info = await openSrsGetDomain(normalizedDomain);
 
   if (info.isSuccess) {
     getDb()
       .prepare(
         "UPDATE domains SET expires_at = ? WHERE user_id = ? AND domain = ?",
       )
-      .run(info.expiresAt, input.userId, domain);
+      .run(info.expiresAt, userId, normalizedDomain);
   }
 
   return info;

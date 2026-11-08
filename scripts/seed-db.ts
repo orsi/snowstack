@@ -1,9 +1,10 @@
 /**
- * Seed the local auth database with deterministic mock data.
+ * Reset and seed the local database with deterministic mock data.
  *
- * Destructive: clears the four auth tables first, then inserts 25 mock rows
- * into each table. Refuses to run when common production environment markers
- * are set. See DEBUG_SEED.md for credentials and testing notes.
+ * Destructive: clears the app tables first, then inserts the seeded mock data
+ * used for local development and debugging. Refuses to run when common
+ * production environment markers are set. See DEBUG_SEED.md for credentials and
+ * testing notes.
  */
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -29,7 +30,6 @@ for (const name of PRODUCTION_ENV_VARS) {
 const db = getDb();
 
 function clearAuthTables() {
-  // Children first: refresh/reset rows reference users.
   db.exec("DELETE FROM password_reset_tokens;");
   db.exec("DELETE FROM access_token_revocations;");
   db.exec("DELETE FROM refresh_tokens;");
@@ -59,7 +59,7 @@ const hash = (value: string) =>
 const pad = (value: number) => String(value).padStart(3, "0");
 
 console.log(`[db:seed] Seeding mock data in ${authConfig.dbPath}`);
-console.log("[db:seed] Existing auth rows will be replaced.");
+console.log("[db:seed] Existing database rows will be replaced.");
 
 db.exec("BEGIN IMMEDIATE");
 try {
@@ -73,7 +73,7 @@ try {
     return {
       id: `debug-user-${suffix}`,
       name: `Debug User ${pad2}`,
-      email: `debug${pad2}@example.test`,
+      email: `jonathon.orsi+debug_${pad2}@gmail.com`,
       password: `Debug-Pass-${pad2}!`,
       tokenVersion: index % 7 === 0 ? 2 : 0,
       createdAt: nowSeconds() - index * DAY_SECONDS,

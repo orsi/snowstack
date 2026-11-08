@@ -21,6 +21,7 @@ import {
 import type { Route } from "./+types/root";
 import { getSessionUser, logout } from "./.server/auth/service";
 import { assertSameOrigin, clearSessionCookies } from "./.server/auth/http";
+import { DebugContextProvider } from "./components/DebugContext";
 
 export function loader({ request }: Route.LoaderArgs) {
   try {
@@ -47,7 +48,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
   const { user } = loaderData;
 
   return (
-    <>
+    <DebugContextProvider>
       <nav className="flex flex-wrap items-center gap-4 border-b border-white/10 px-4 py-2 text-sm">
         <div className="flex items-center gap-4">
           {/* Public routes */}
@@ -61,11 +62,11 @@ export default function App({ loaderData }: Route.ComponentProps) {
             <>
               <span aria-hidden className="h-4 w-px bg-white/15" />
               {/* Authenticated routes */}
-              <Link to="/dashboard" className="text-maroon-300/80 hover:text-maroon-300">
+              <Link
+                to="/dashboard"
+                className="text-maroon-300/80 hover:text-maroon-300"
+              >
                 Dashboard
-              </Link>
-              <Link to="/dashboard/domains" className="text-maroon-300/80 hover:text-maroon-300">
-                Domains
               </Link>
             </>
           )}
@@ -80,7 +81,10 @@ export default function App({ loaderData }: Route.ComponentProps) {
               <span className="text-white/45">{user.email}</span>
               <Form method="post" action="/">
                 <input type="hidden" name="intent" value="logout" />
-                <button type="submit" className="cursor-pointer text-white/70 hover:text-white">
+                <button
+                  type="submit"
+                  className="cursor-pointer text-white/70 hover:text-white"
+                >
                   Log out
                 </button>
               </Form>
@@ -96,7 +100,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
         </div>
       </nav>
       <Outlet />
-    </>
+    </DebugContextProvider>
   );
 }
 

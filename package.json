@@ -1,12 +1,11 @@
 {
-  "name": "app",
+  "name": "snowstack",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "react-router build",
     "dev": "react-router dev",
-    "db:seed": "node scripts/seed-auth-db.ts",
-    "db:empty": "node scripts/empty-auth-db.ts",
+    "db:seed": "node scripts/seed-db.ts",
     "start": "react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc"
   },

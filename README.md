@@ -29,8 +29,7 @@ Open <http://localhost:5173> and create an account. See [`AUTH.md`](./AUTH.md) f
 
 ```sh
 npm run dev         # dev server
-npm run db:seed     # replace auth tables with 25 mock rows per table (never production)
-npm run db:empty    # clear auth table rows (never production)
+npm run db:seed     # reset and reseed the local database (never production)
 npm run typecheck   # generated route types + TypeScript
 npm run build       # production build
 npm start           # serve the production build

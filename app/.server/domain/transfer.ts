@@ -1,29 +1,25 @@
 /**
- * Domain transfer into this registrar.
+ * Domain transfer workflow.
  */
-import { transferDomain as openSrsTransferDomain } from "../third-party/opensrs";
-import type {
-  ContactType,
-  RegistrantAccount,
-  RegistrantContact,
+import { randomBytes } from "node:crypto";
+import {
+  cancelTransfer as openSrsCancelTransfer,
+  getTransfersAway as openSrsGetTransfersAway,
+  processTransfer as openSrsProcessTransfer,
+  sendTransferAuthCode as openSrsSendTransferAuthCode,
+  transferDomain as openSrsTransferDomain,
+} from "../third-party/opensrs";
+import { modifyDomain } from "./modify";
+import {
+  TECHNICAL_CONTACT,
+  type ContactType,
+  type RegistrantAccount,
+  type RegistrantContact,
 } from "./register";
-import { generateRegistrantAccount, normalizeContact } from "./register";
-
-export type TransferDomainInput = {
-  domain: string;
-  authCode: string;
-  contact: RegistrantContact;
-  whoisPrivacy: boolean;
-  /** Required by some registries (e.g. CIRA's legal type for .CA). */
-  legalType?: string;
-  /** Required for some TLDs (e.g. .EU); ignored by most registrars. */
-  nameservers?: string[];
-  autoRenew?: boolean;
-};
-
 /**
  * A transfer with the app's defaults applied and its values normalized.
  */
+
 export type DomainTransfer = {
   domain: string;
   authCode: string;
@@ -46,26 +42,126 @@ export type TransferDomainResult = {
   raw: Record<string, unknown>;
 };
 
-export function transferDomain(
-  input: TransferDomainInput,
-): Promise<TransferDomainResult> {
-  const contact = normalizeContact(input.contact);
+export type TransferCommandResult = {
+  isSuccess: boolean;
+  responseCode: string;
+  responseText: string;
+  orderId?: string;
+  raw: Record<string, unknown>;
+};
 
-  return openSrsTransferDomain({
-    domain: input.domain.trim().toLowerCase(),
-    authCode: input.authCode.trim(),
-    contacts: {
+export function lockDomain(domain: string): Promise<TransferCommandResult> {
+  return modifyDomain(domain, "lock", true).then((result) => ({
+    isSuccess: result.isSuccess,
+    responseCode: result.responseCode,
+    responseText: result.responseText,
+    raw: result.raw,
+  }));
+}
+
+export function unlockDomain(domain: string): Promise<TransferCommandResult> {
+  return modifyDomain(domain, "lock", false).then((result) => ({
+    isSuccess: result.isSuccess,
+    responseCode: result.responseCode,
+    responseText: result.responseText,
+    raw: result.raw,
+  }));
+}
+
+export function requestTransferAuthCode(
+  domain: string,
+): Promise<TransferCommandResult> {
+  return openSrsSendTransferAuthCode(domain.trim().toLowerCase()).then(
+    (result) => ({
+      isSuccess: result.isSuccess,
+      responseCode: result.responseCode,
+      responseText: result.responseText,
+      raw: result.raw,
+    }),
+  );
+}
+
+export function cancelTransfer(
+  domainOrOrderId: string,
+  options: { domain?: string; orderId?: string } = {},
+): Promise<TransferCommandResult> {
+  const orderId = options.orderId?.trim() || undefined;
+  const domain = options.domain?.trim().toLowerCase() || undefined;
+
+  return openSrsCancelTransfer({
+    domain: domain ?? domainOrOrderId.trim().toLowerCase(),
+    orderId: orderId ?? undefined,
+  }).then((result) => ({
+    isSuccess: result.isSuccess,
+    responseCode: result.responseCode,
+    responseText: result.responseText,
+    orderId: result.orderId,
+    raw: result.raw,
+  }));
+}
+
+export function processTransfer(
+  orderId: string,
+): Promise<TransferCommandResult> {
+  return openSrsProcessTransfer(orderId.trim()).then((result) => ({
+    isSuccess: result.isSuccess,
+    responseCode: result.responseCode,
+    responseText: result.responseText,
+    orderId: result.orderId,
+    raw: result.raw,
+  }));
+}
+
+export function getTransfersAway(
+  filters: Record<string, string | number | boolean> = {},
+): Promise<TransferCommandResult> {
+  return openSrsGetTransfersAway(filters).then((result) => ({
+    isSuccess: result.isSuccess,
+    responseCode: result.responseCode,
+    responseText: result.responseText,
+    raw: result.raw,
+  }));
+}
+
+export function transferDomain(
+  domain: string,
+  authCode: string,
+  contact: RegistrantContact,
+  options: {
+    whoisPrivacy?: boolean;
+    legalType?: string;
+    nameservers?: string[];
+    autoRenew?: boolean;
+  } = {},
+): Promise<TransferDomainResult> {
+  const normalizedDomain = domain.trim().toLowerCase();
+
+  const account: RegistrantAccount = {
+    username: `u${randomBytes(6).toString("hex")}`.slice(0, 12),
+    password: randomBytes(9)
+      .toString("base64url")
+      .replaceAll("-", "x")
+      .replaceAll("_", "x")
+      .slice(0, 14),
+  };
+
+  return openSrsTransferDomain(
+    normalizedDomain,
+    authCode.trim(),
+    {
       owner: contact,
       admin: contact,
       billing: contact,
-      tech: contact,
+      tech: TECHNICAL_CONTACT,
     },
-    account: generateRegistrantAccount(),
-    whoisPrivacy: input.whoisPrivacy,
-    legalType: input.legalType?.trim() || undefined,
-    autoRenew: input.autoRenew ?? false,
-    nameservers: (input.nameservers ?? []).map((name) =>
-      name.trim().toLowerCase(),
-    ),
-  });
+    account,
+    {
+      whoisPrivacy: options.whoisPrivacy ?? false,
+      legalType: options.legalType?.trim() || undefined,
+      nameservers: (options.nameservers ?? []).map((name) =>
+        name.trim().toLowerCase(),
+      ),
+      autoRenew: options.autoRenew ?? false,
+    },
+  );
 }

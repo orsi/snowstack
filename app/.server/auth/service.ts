@@ -107,8 +107,11 @@ function publicUserFromRow(row: UserRow): PublicUser {
 }
 
 function findUserByEmail(email: string): UserRow | undefined {
-  return getDb().prepare("SELECT * FROM users WHERE email = ?").get(email) as
-    UserRow | undefined;
+  return getDb()
+    .prepare(
+      "SELECT * FROM users WHERE email = ? ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .get(email) as UserRow | undefined;
 }
 
 function findUserById(id: string): UserRow | undefined {

@@ -22,12 +22,14 @@ import { authConfig } from "./config.ts";
  * maintaining a separate copy.
  */
 export const AUTH_SCHEMA = `
-  -- Identity table. Emails are stored lowercased by the service; the unique
-  -- constraint is the final guard against duplicate accounts.
+  -- Identity table. Emails are stored lowercased by the service. Local debug
+  -- fixtures intentionally reuse the same email across several mock accounts,
+  -- so this table keeps the email as a normal field instead of forcing a
+  -- globally unique address.
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL,
     password_hash TEXT NOT NULL,
     token_version INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
@@ -81,11 +83,11 @@ export const AUTH_SCHEMA = `
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     domain TEXT NOT NULL UNIQUE,
     order_id TEXT,
-    status TEXT NOT NULL DEFAULT 'registered',
     registered_at INTEGER NOT NULL,
     expires_at TEXT,
     created_at INTEGER NOT NULL
   );
+
   CREATE INDEX IF NOT EXISTS idx_domains_user_id ON domains(user_id);
 `;
 

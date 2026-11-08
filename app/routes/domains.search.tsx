@@ -11,6 +11,7 @@ import { Form, Link } from "react-router";
 import type { Route } from "./+types/domains.search";
 import { lookupDomain } from "../.server/domain/lookup";
 import type { DomainLookupResult } from "../.server/domain/lookup";
+import { isValidHostname } from "../utils/isValidHostname";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const rawQuery = new URL(request.url).searchParams
@@ -28,11 +29,7 @@ export async function loader({ request }: Route.LoaderArgs) {
   const query = rawQuery.endsWith(".ca") ? rawQuery.slice(0, -3) : rawQuery;
   const domain = `${query}.ca`;
 
-  if (
-    !/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(
-      domain,
-    )
-  ) {
+  if (!isValidHostname(domain)) {
     return {
       query,
       result: null,

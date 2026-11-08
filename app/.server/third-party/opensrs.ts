@@ -18,12 +18,14 @@ import type { DomainInfo } from "../domain/get";
 import type { DomainLookupResult } from "../domain/lookup";
 import type { DomainModification, ModifyDomainResult } from "../domain/modify";
 import type {
-  DomainRegistration,
-  RegisterDomainResult,
+  ContactType,
+  RegistrantAccount,
   RegistrantContact,
 } from "../domain/register";
-import type { DomainRenewal, RenewDomainResult } from "../domain/renew";
-import type { DomainTransfer, TransferDomainResult } from "../domain/transfer";
+import type { RegisterDomainResult } from "../domain/register";
+import type { RenewDomainResult } from "../domain/renew";
+import type { RevokeDomainResult } from "../domain/revoke";
+import type { TransferDomainResult } from "../domain/transfer";
 
 const ENDPOINTS = {
   test: "https://horizon.opensrs.net:55443",
@@ -143,6 +145,14 @@ type OpenSrsReply = {
   attributes: Record<string, unknown>;
 };
 
+type TransferCommandResult = {
+  isSuccess: boolean;
+  responseCode: string;
+  responseText: string;
+  orderId?: string;
+  raw: Record<string, unknown>;
+};
+
 async function openSrsRequest(
   action: string,
   object: string,
@@ -178,10 +188,27 @@ async function openSrsRequest(
   );
   const replyAttributes = responseData.attributes;
 
+  const isSuccessValue = responseData.is_success;
+  const responseCodeValue = responseData.response_code;
+  const responseTextValue = responseData.response_text;
+
   return {
-    isSuccess: String(responseData.is_success ?? "") === "1",
-    responseCode: String(responseData.response_code ?? ""),
-    responseText: String(responseData.response_text ?? ""),
+    isSuccess:
+      typeof isSuccessValue === "string"
+        ? isSuccessValue === "1"
+        : Boolean(isSuccessValue),
+    responseCode:
+      typeof responseCodeValue === "string"
+        ? responseCodeValue
+        : responseCodeValue == null
+          ? ""
+          : String(responseCodeValue),
+    responseText:
+      typeof responseTextValue === "string"
+        ? responseTextValue
+        : responseTextValue == null
+          ? ""
+          : String(responseTextValue),
     attributes:
       replyAttributes !== null && typeof replyAttributes === "object"
         ? (replyAttributes as Record<string, unknown>)
@@ -232,7 +259,13 @@ export async function lookupDomain(
   domain: string,
 ): Promise<DomainLookupResult> {
   const reply = await openSrsRequest("LOOKUP", "DOMAIN", { domain });
-  const status = String(reply.attributes.status ?? "");
+  const statusValue = reply.attributes.status;
+  const status =
+    typeof statusValue === "string"
+      ? statusValue
+      : statusValue == null
+        ? ""
+        : String(statusValue);
 
   // OpenSRS reports success for taken domains too (code 211); availability
   // comes from the status attribute, not is_success.
@@ -240,151 +273,291 @@ export async function lookupDomain(
   if (status === "available") available = true;
   if (status === "taken") available = false;
 
+  const reasonValue = reply.attributes.reason;
+  const hasClaimValue = reply.attributes.has_claim;
+
   return {
     domain,
     available,
     status,
-    isPremium: String(reply.attributes.reason ?? "") === "Premium Name",
-    hasClaim: String(reply.attributes.has_claim ?? "") === "1",
+    isPremium:
+      typeof reasonValue === "string"
+        ? reasonValue === "Premium Name"
+        : reasonValue == null
+          ? false
+          : String(reasonValue) === "Premium Name",
+    hasClaim:
+      typeof hasClaimValue === "string"
+        ? hasClaimValue === "1"
+        : Boolean(hasClaimValue),
     responseCode: reply.responseCode,
     responseText: reply.responseText,
   };
 }
 
 export async function registerDomain(
-  input: DomainRegistration,
+  domain: string,
+  periodYears: number,
+  contacts: Record<ContactType, RegistrantContact>,
+  account: RegistrantAccount,
+  legalType: string,
+  options: { whoisPrivacy?: boolean; autoRenew?: boolean } = {},
 ): Promise<RegisterDomainResult> {
   // OpenSRS requires a registrant profile login; the general registration has
   // already generated it.
   const attributes: Record<string, unknown> = {
-    auto_renew: input.autoRenew ? "1" : "0",
-    domain: input.domain,
+    auto_renew: options.autoRenew ? "1" : "0",
+    domain,
     reg_type: "new",
-    reg_username: input.account.username,
-    reg_password: input.account.password,
-    period: String(input.periodYears),
+    reg_username: account.username,
+    reg_password: account.password,
+    period: String(periodYears),
     custom_nameservers: "0",
     custom_tech_contact: "1",
     handle: "process",
-    f_whois_privacy: input.whoisPrivacy ? "1" : "0",
-    legal_type: input.legalType,
+    f_whois_privacy: options.whoisPrivacy ? "1" : "0",
+    legal_type: legalType.trim(),
     contact_set: {
-      owner: toOpenSrsContact(input.contacts.owner),
-      admin: toOpenSrsContact(input.contacts.admin),
-      billing: toOpenSrsContact(input.contacts.billing),
-      tech: toOpenSrsContact(input.contacts.tech),
+      owner: toOpenSrsContact(contacts.owner),
+      admin: toOpenSrsContact(contacts.admin),
+      billing: toOpenSrsContact(contacts.billing),
+      tech: toOpenSrsContact(contacts.tech),
     },
   };
 
   const reply = await openSrsRequest("SW_REGISTER", "DOMAIN", attributes);
+  const registrationId = reply.attributes.id;
+
   return {
     isSuccess: reply.isSuccess,
     responseCode: reply.responseCode,
     responseText: reply.responseText,
-    orderId: String(reply.attributes.id ?? ""),
-    account: reply.isSuccess ? input.account : undefined,
+    orderId:
+      typeof registrationId === "string"
+        ? registrationId.trim()
+        : registrationId == null
+          ? ""
+          : String(registrationId).trim(),
+    account: reply.isSuccess ? account : undefined,
     raw: reply.attributes,
   };
 }
 
 export async function getDomain(domain: string): Promise<DomainInfo> {
-  const reply = await openSrsRequest("GET", "DOMAIN", {
-    domain,
-    type: "all_info",
-  });
+  const [allInfoResult, statusResult] = await Promise.all([
+    openSrsRequest("GET", "DOMAIN", {
+      domain,
+      type: "all_info",
+    }),
+    openSrsRequest("GET", "DOMAIN", {
+      domain,
+      type: "status",
+    }),
+  ]);
+
+  const createdAtValue = allInfoResult.attributes.registry_createdate;
+  const expiresAtValue =
+    allInfoResult.attributes.registry_expiredate ??
+    allInfoResult.attributes.expiredate;
+  const updatedAtValue = allInfoResult.attributes.registry_updatedate;
+  const autoRenewValue = allInfoResult.attributes.auto_renew;
+  const letExpireValue = allInfoResult.attributes.let_expire;
+  const lockStateValue = statusResult.attributes.lock_state;
+
   return {
-    isSuccess: reply.isSuccess,
-    responseCode: reply.responseCode,
-    responseText: reply.responseText,
+    isSuccess: allInfoResult.isSuccess,
+    responseCode: allInfoResult.responseCode,
+    responseText: allInfoResult.responseText,
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
     registeredAt:
-      String(reply.attributes.registry_createdate ?? "").trim() || null,
+      typeof createdAtValue === "string"
+        ? createdAtValue.trim() || null
+        : createdAtValue == null
+          ? null
+          : String(createdAtValue).trim() || null,
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
     expiresAt:
-      String(
-        reply.attributes.registry_expiredate ??
-          reply.attributes.expiredate ??
-          "",
-      ).trim() || null,
+      typeof expiresAtValue === "string"
+        ? expiresAtValue.trim() || null
+        : expiresAtValue == null
+          ? null
+          : String(expiresAtValue).trim() || null,
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
     updatedAt:
-      String(reply.attributes.registry_updatedate ?? "").trim() || null,
-    autoRenew: String(reply.attributes.auto_renew ?? "") === "1",
-    letExpire: String(reply.attributes.let_expire ?? "") === "1",
-    nameservers: nameserverNames(reply.attributes.nameserver_list),
-    raw: reply.attributes,
+      typeof updatedAtValue === "string"
+        ? updatedAtValue.trim() || null
+        : updatedAtValue == null
+          ? null
+          : String(updatedAtValue).trim() || null,
+    autoRenew:
+      typeof autoRenewValue === "string"
+        ? autoRenewValue === "1"
+        : Boolean(autoRenewValue),
+    letExpire:
+      typeof letExpireValue === "string"
+        ? letExpireValue === "1"
+        : Boolean(letExpireValue),
+    lockState:
+      typeof lockStateValue === "string"
+        ? lockStateValue === "1"
+        : lockStateValue == null
+          ? null
+          : Boolean(lockStateValue),
+    nameservers: nameserverNames(allInfoResult.attributes.nameserver_list),
+    raw: { ...allInfoResult.attributes, ...statusResult.attributes },
   };
 }
 
 export async function renewDomain(
-  input: DomainRenewal,
+  domain: string,
+  periodYears: number,
+  currentExpirationYear: number,
+  options: { autoRenew?: boolean } = {},
 ): Promise<RenewDomainResult> {
   const reply = await openSrsRequest("RENEW", "DOMAIN", {
-    domain: input.domain,
-    auto_renew: input.autoRenew ? "1" : "0",
+    domain,
+    auto_renew: options.autoRenew ? "1" : "0",
     handle: "process",
-    currentexpirationyear: String(input.currentExpirationYear),
-    period: String(input.periodYears),
+    currentexpirationyear: String(currentExpirationYear),
+    period: String(periodYears),
   });
+  const renewalOrderId = reply.attributes.order_id ?? reply.attributes.id;
+  const expirationDateValue = reply.attributes["registration expiration date"];
+
   return {
     isSuccess: reply.isSuccess,
     responseCode: reply.responseCode,
     responseText: reply.responseText,
-    orderId: String(reply.attributes.order_id ?? reply.attributes.id ?? ""),
+    orderId:
+      typeof renewalOrderId === "string"
+        ? renewalOrderId.trim()
+        : renewalOrderId == null
+          ? ""
+          : String(renewalOrderId).trim(),
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
     expiresAt:
-      String(reply.attributes["registration expiration date"] ?? "").trim() ||
-      null,
+      typeof expirationDateValue === "string"
+        ? expirationDateValue.trim() || null
+        : expirationDateValue == null
+          ? null
+          : String(expirationDateValue).trim() || null,
+    raw: reply.attributes,
+  };
+}
+
+function normalizeOpenSrsNumber(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const asNumber = Number(value);
+  return Number.isFinite(asNumber) ? asNumber : null;
+}
+
+export async function revokeDomain(
+  domain: string,
+  options: { notes?: string } = {},
+): Promise<RevokeDomainResult> {
+  const reply = await openSrsRequest("REVOKE", "DOMAIN", {
+    domain,
+    notes: options.notes ?? "",
+  });
+
+  const deletionIdValue = reply.attributes.deletion_id;
+
+  return {
+    isSuccess: reply.isSuccess,
+    responseCode: reply.responseCode,
+    responseText: reply.responseText,
+    deletionId:
+      typeof deletionIdValue === "string"
+        ? deletionIdValue.trim() || null
+        : deletionIdValue == null
+          ? null
+          : String(deletionIdValue).trim() || null,
+    charge: normalizeOpenSrsNumber(reply.attributes.charge),
+    price: normalizeOpenSrsNumber(reply.attributes.price),
+    totalRefund: normalizeOpenSrsNumber(reply.attributes.total_refund),
     raw: reply.attributes,
   };
 }
 
 export async function modifyDomain(
-  input: DomainModification,
+  domain: string,
+  kind: "nameservers",
+  nameservers: string[],
+): Promise<ModifyDomainResult>;
+export async function modifyDomain(
+  domain: string,
+  kind: "contacts",
+  contact: RegistrantContact,
+  options?: { applyTo?: ContactType[] },
+): Promise<ModifyDomainResult>;
+export async function modifyDomain(
+  domain: string,
+  kind: "auto-renew",
+  autoRenew: boolean,
+  letExpire: boolean,
+): Promise<ModifyDomainResult>;
+export async function modifyDomain(
+  domain: string,
+  kind: "whois-privacy",
+  enabled: boolean,
+): Promise<ModifyDomainResult>;
+export async function modifyDomain(
+  domain: string,
+  kind: "lock",
+  locked: boolean,
+): Promise<ModifyDomainResult>;
+export async function modifyDomain(
+  domain: string,
+  kind: string,
+  ...rest: unknown[]
 ): Promise<ModifyDomainResult> {
+  const normalizedDomain = domain.trim().toLowerCase();
   let action = "MODIFY";
   let attributes: Record<string, unknown>;
 
-  if (input.kind === "nameservers") {
+  if (kind === "nameservers") {
     action = "ADVANCED_UPDATE_NAMESERVERS";
     attributes = {
-      domain: input.domain,
+      domain: normalizedDomain,
       op_type: "assign",
-      assign_ns: input.nameservers,
+      assign_ns: (rest[0] as string[] | undefined) ?? [],
     };
-  } else if (input.kind === "contacts") {
+  } else if (kind === "contacts") {
+    const contact = rest[0] as RegistrantContact;
+    const applyTo = (rest[1] as { applyTo?: ContactType[] } | undefined)
+      ?.applyTo ?? ["owner", "billing", "tech"];
     attributes = {
-      domain: input.domain,
+      domain: normalizedDomain,
       data: "contact_info",
       affect_domains: "0",
       contact_set: {
-        admin: toOpenSrsContact(input.contact),
-        also_apply_to: input.applyTo,
+        admin: toOpenSrsContact(contact),
+        also_apply_to: applyTo,
       },
     };
-  } else if (input.kind === "auto-renew") {
+  } else if (kind === "auto-renew") {
     attributes = {
-      domain: input.domain,
+      domain: normalizedDomain,
       data: "expire_action",
       affect_domains: "0",
-      auto_renew: input.autoRenew ? "1" : "0",
-      let_expire: input.letExpire ? "1" : "0",
+      auto_renew: rest[0] ? "1" : "0",
+      let_expire: rest[1] ? "1" : "0",
     };
-  } else if (input.kind === "whois-privacy") {
+  } else if (kind === "whois-privacy") {
     attributes = {
-      domain: input.domain,
+      domain: normalizedDomain,
       data: "whois_privacy_state",
       affect_domains: "0",
-      state: input.enabled ? "enable" : "disable",
+      state: rest[0] ? "enable" : "disable",
     };
-  } else if (input.kind === "lock") {
+  } else if (kind === "lock") {
     attributes = {
-      domain: input.domain,
+      domain: normalizedDomain,
       data: "status",
-      lock_state: input.locked ? "1" : "0",
+      lock_state: rest[0] ? "1" : "0",
     };
   } else {
-    throw new Error("Unsupported domain modification.");
+    throw new Error(`Unsupported domain modification kind: ${kind}`);
   }
 
   const reply = await openSrsRequest(action, "DOMAIN", attributes);
@@ -396,43 +569,145 @@ export async function modifyDomain(
   };
 }
 
-export async function transferDomain(
-  input: DomainTransfer,
-): Promise<TransferDomainResult> {
-  const attributes: Record<string, unknown> = {
-    auto_renew: input.autoRenew ? "1" : "0",
-    domain: input.domain,
-    reg_type: "transfer",
-    reg_username: input.account.username,
-    reg_password: input.account.password,
-    auth_info: input.authCode,
-    custom_tech_contact: "1",
-    handle: "process",
-    f_whois_privacy: input.whoisPrivacy ? "1" : "0",
-    contact_set: {
-      owner: toOpenSrsContact(input.contacts.owner),
-      admin: toOpenSrsContact(input.contacts.admin),
-      billing: toOpenSrsContact(input.contacts.billing),
-      tech: toOpenSrsContact(input.contacts.tech),
-    },
-  };
+export async function sendTransferAuthCode(
+  domain: string,
+): Promise<TransferCommandResult> {
+  const reply = await openSrsRequest("SEND_PASSWORD", "TRANSFER", {
+    domain_name: domain.trim().toLowerCase(),
+  });
 
-  if (input.legalType) attributes.legal_type = input.legalType;
-  if (input.nameservers.length > 0) {
-    attributes.custom_transfer_nameservers = "1";
-    attributes.nameserver_list = input.nameservers.map((name, index) => ({
-      name,
-      sortorder: String(index + 1),
-    }));
-  }
-
-  const reply = await openSrsRequest("SW_REGISTER", "DOMAIN", attributes);
   return {
     isSuccess: reply.isSuccess,
     responseCode: reply.responseCode,
     responseText: reply.responseText,
-    orderId: String(reply.attributes.id ?? ""),
-    account: reply.isSuccess ? input.account : undefined,
+    raw: reply.attributes,
+  };
+}
+
+export async function cancelTransfer(
+  options: { domain?: string; orderId?: string } = {},
+): Promise<TransferCommandResult> {
+  const { username } = credentials();
+  const attributes: Record<string, unknown> = { reseller: username };
+
+  if (options.orderId) {
+    attributes.order_id = options.orderId.trim();
+  } else if (options.domain) {
+    attributes.domain = options.domain.trim().toLowerCase();
+  } else {
+    throw new Error("A transfer domain or order id is required.");
+  }
+
+  const reply = await openSrsRequest("CANCEL_TRANSFER", "TRANSFER", attributes);
+  const orderIdValue = reply.attributes.order_id ?? reply.attributes.id;
+
+  return {
+    isSuccess: reply.isSuccess,
+    responseCode: reply.responseCode,
+    responseText: reply.responseText,
+    orderId:
+      typeof orderIdValue === "string"
+        ? orderIdValue.trim()
+        : orderIdValue == null
+          ? undefined
+          : String(orderIdValue).trim(),
+    raw: reply.attributes,
+  };
+}
+
+export async function processTransfer(
+  orderId: string,
+): Promise<TransferCommandResult> {
+  const { username } = credentials();
+  const reply = await openSrsRequest("PROCESS_TRANSFER", "TRANSFER", {
+    reseller: username,
+    order_id: orderId.trim(),
+  });
+
+  const orderIdValue = reply.attributes.order_id ?? reply.attributes.id;
+
+  return {
+    isSuccess: reply.isSuccess,
+    responseCode: reply.responseCode,
+    responseText: reply.responseText,
+    orderId:
+      typeof orderIdValue === "string"
+        ? orderIdValue.trim()
+        : orderIdValue == null
+          ? undefined
+          : String(orderIdValue).trim(),
+    raw: reply.attributes,
+  };
+}
+
+export async function getTransfersAway(
+  filters: Record<string, string | number | boolean> = {},
+): Promise<TransferCommandResult> {
+  const reply = await openSrsRequest("GET_TRANSFERS_AWAY", "DOMAIN", filters);
+
+  return {
+    isSuccess: reply.isSuccess,
+    responseCode: reply.responseCode,
+    responseText: reply.responseText,
+    raw: reply.attributes,
+  };
+}
+
+export async function transferDomain(
+  domain: string,
+  authCode: string,
+  contacts: Record<ContactType, RegistrantContact>,
+  account: RegistrantAccount,
+  options: {
+    whoisPrivacy?: boolean;
+    legalType?: string;
+    nameservers?: string[];
+    autoRenew?: boolean;
+  } = {},
+): Promise<TransferDomainResult> {
+  const attributes: Record<string, unknown> = {
+    auto_renew: options.autoRenew ? "1" : "0",
+    domain,
+    reg_type: "transfer",
+    reg_username: account.username,
+    reg_password: account.password,
+    auth_info: authCode,
+    custom_tech_contact: "1",
+    handle: "process",
+    f_whois_privacy: options.whoisPrivacy ? "1" : "0",
+    contact_set: {
+      owner: toOpenSrsContact(contacts.owner),
+      admin: toOpenSrsContact(contacts.admin),
+      billing: toOpenSrsContact(contacts.billing),
+      tech: toOpenSrsContact(contacts.tech),
+    },
+  };
+
+  if (options.legalType) attributes.legal_type = options.legalType.trim();
+  if ((options.nameservers ?? []).length > 0) {
+    attributes.custom_transfer_nameservers = "1";
+    attributes.nameserver_list = (options.nameservers ?? []).map(
+      (name, index) => ({
+        name: name.trim().toLowerCase(),
+        sortorder: String(index + 1),
+      }),
+    );
+  }
+
+  const reply = await openSrsRequest("SW_REGISTER", "DOMAIN", attributes);
+  const transferIdValue = reply.attributes.id;
+
+  return {
+    isSuccess: reply.isSuccess,
+    responseCode: reply.responseCode,
+    responseText: reply.responseText,
+    orderId:
+      typeof transferIdValue === "string"
+        ? transferIdValue.trim()
+        : transferIdValue == null
+          ? ""
+          : String(transferIdValue).trim(),
+    account: reply.isSuccess ? account : undefined,
     raw: reply.attributes,
   };
 }

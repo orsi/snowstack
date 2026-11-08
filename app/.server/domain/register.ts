@@ -31,45 +31,18 @@ export type RegistrantAccount = {
   password: string;
 };
 
-export function normalizeContact(
-  contact: RegistrantContact,
-): RegistrantContact {
-  return {
-    firstName: contact.firstName.trim(),
-    lastName: contact.lastName.trim(),
-    orgName: contact.orgName?.trim() || undefined,
-    email: contact.email.trim(),
-    phone: contact.phone.trim(),
-    address1: contact.address1.trim(),
-    address2: contact.address2?.trim() || undefined,
-    city: contact.city.trim(),
-    state: contact.state?.trim() || undefined,
-    postalCode: contact.postalCode.trim(),
-    country: contact.country.trim().toUpperCase(),
-  };
-}
-
-export function generateRegistrantAccount(): RegistrantAccount {
-  const username = `u${randomBytes(6).toString("hex")}`.slice(0, 12);
-  const password = randomBytes(9)
-    .toString("base64url")
-    .replaceAll("-", "x")
-    .replaceAll("_", "x")
-    .slice(0, 14);
-  return { username, password };
-}
-
-/** Form-shaped input; registerDomain normalizes it into a DomainRegistration. */
-export type RegisterDomainInput = {
-  domain: string;
-  periodYears: number;
-  contact: RegistrantContact;
-  /** CIRA legal type; required for .CA registrations. */
-  legalType: string;
-  whoisPrivacy: boolean;
-  autoRenew?: boolean;
-  /** The signed-in user who will own the local domain record. */
-  userId: string;
+export const TECHNICAL_CONTACT: RegistrantContact = {
+  firstName: "John",
+  lastName: "Smith",
+  orgName: undefined,
+  email: "john.smith@example.com",
+  phone: "+1.5550101010",
+  address1: "1 Example Street",
+  address2: undefined,
+  city: "Toronto",
+  state: "ON",
+  postalCode: "M5V 2T6",
+  country: "CA",
 };
 
 /**
@@ -101,25 +74,40 @@ export type RegisterDomainResult = {
 };
 
 export async function registerDomain(
-  input: RegisterDomainInput,
+  domain: string,
+  contact: RegistrantContact,
+  periodYears: number,
+  legalType: string,
+  userId: string,
+  options: { whoisPrivacy?: boolean; autoRenew?: boolean } = {},
 ): Promise<RegisterDomainResult> {
-  const contact = normalizeContact(input.contact);
-  const domain = input.domain.trim().toLowerCase();
+  const normalizedDomain = domain.trim().toLowerCase();
 
-  const result = await openSrsRegisterDomain({
-    domain,
-    periodYears: input.periodYears,
-    contacts: {
+  const account: RegistrantAccount = {
+    username: `u${randomBytes(6).toString("hex")}`.slice(0, 12),
+    password: randomBytes(9)
+      .toString("base64url")
+      .replaceAll("-", "x")
+      .replaceAll("_", "x")
+      .slice(0, 14),
+  };
+
+  const result = await openSrsRegisterDomain(
+    normalizedDomain,
+    periodYears,
+    {
       owner: contact,
       admin: contact,
       billing: contact,
-      tech: contact,
+      tech: TECHNICAL_CONTACT,
     },
-    account: generateRegistrantAccount(),
-    legalType: input.legalType.trim(),
-    whoisPrivacy: input.whoisPrivacy,
-    autoRenew: input.autoRenew ?? false,
-  });
+    account,
+    legalType.trim(),
+    {
+      whoisPrivacy: options.whoisPrivacy ?? false,
+      autoRenew: options.autoRenew ?? false,
+    },
+  );
 
   if (result.isSuccess) {
     // The registration already happened at the registrar; don't mask that
@@ -128,13 +116,13 @@ export async function registerDomain(
       const now = nowSeconds();
       getDb()
         .prepare(
-          `INSERT INTO domains (id, user_id, domain, order_id, status, registered_at, created_at)
-           VALUES (?, ?, ?, ?, 'registered', ?, ?)`,
+          `INSERT INTO domains (id, user_id, domain, order_id, registered_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
         )
         .run(
           randomUUID(),
-          input.userId,
-          domain,
+          userId,
+          normalizedDomain,
           result.orderId || null,
           now,
           now,

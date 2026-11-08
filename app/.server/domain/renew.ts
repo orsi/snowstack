@@ -3,14 +3,6 @@
  */
 import { renewDomain as openSrsRenewDomain } from "../third-party/opensrs";
 
-export type RenewDomainInput = {
-  domain: string;
-  periodYears: number;
-  /** Some registries require the domain's current expiry year. */
-  currentExpirationYear: number;
-  autoRenew?: boolean;
-};
-
 /**
  * A renewal with the app's defaults applied and its values normalized.
  */
@@ -32,12 +24,15 @@ export type RenewDomainResult = {
 };
 
 export function renewDomain(
-  input: RenewDomainInput,
+  domain: string,
+  periodYears: number,
+  currentExpirationYear: number,
+  options: { autoRenew?: boolean } = {},
 ): Promise<RenewDomainResult> {
-  return openSrsRenewDomain({
-    domain: input.domain.trim().toLowerCase(),
-    periodYears: input.periodYears,
-    currentExpirationYear: input.currentExpirationYear,
-    autoRenew: input.autoRenew ?? false,
-  });
+  return openSrsRenewDomain(
+    domain.trim().toLowerCase(),
+    periodYears,
+    currentExpirationYear,
+    { autoRenew: options.autoRenew ?? false },
+  );
 }

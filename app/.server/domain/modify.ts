@@ -3,29 +3,6 @@
  */
 import { modifyDomain as openSrsModifyDomain } from "../third-party/opensrs";
 import type { ContactType, RegistrantContact } from "./register";
-import { normalizeContact } from "./register";
-
-/**
- * Modifications are a discriminated union because registrars treat each kind
- * as a separate operation (and often a separate API call).
- */
-export type ModifyDomainInput =
-  | { domain: string; kind: "nameservers"; nameservers: string[] }
-  | {
-      domain: string;
-      kind: "contacts";
-      contact: RegistrantContact;
-      /** Defaults to owner, billing, and tech when not provided. */
-      applyTo?: ContactType[];
-    }
-  | {
-      domain: string;
-      kind: "auto-renew";
-      autoRenew: boolean;
-      letExpire: boolean;
-    }
-  | { domain: string; kind: "whois-privacy"; enabled: boolean }
-  | { domain: string; kind: "lock"; locked: boolean };
 
 /**
  * A modification with the app's defaults applied and its values normalized.
@@ -55,26 +32,71 @@ export type ModifyDomainResult = {
 };
 
 export function modifyDomain(
-  input: ModifyDomainInput,
+  domain: string,
+  kind: "nameservers",
+  nameservers: string[],
+): Promise<ModifyDomainResult>;
+export function modifyDomain(
+  domain: string,
+  kind: "contacts",
+  contact: RegistrantContact,
+  options?: { applyTo?: ContactType[] },
+): Promise<ModifyDomainResult>;
+export function modifyDomain(
+  domain: string,
+  kind: "auto-renew",
+  autoRenew: boolean,
+  letExpire: boolean,
+): Promise<ModifyDomainResult>;
+export function modifyDomain(
+  domain: string,
+  kind: "whois-privacy",
+  enabled: boolean,
+): Promise<ModifyDomainResult>;
+export function modifyDomain(
+  domain: string,
+  kind: "lock",
+  locked: boolean,
+): Promise<ModifyDomainResult>;
+export function modifyDomain(
+  domain: string,
+  kind: string,
+  ...rest: unknown[]
 ): Promise<ModifyDomainResult> {
-  const domain = input.domain.trim().toLowerCase();
+  const normalizedDomain = domain.trim().toLowerCase();
 
-  if (input.kind === "nameservers") {
-    return openSrsModifyDomain({
-      ...input,
-      domain,
-      nameservers: input.nameservers.map((name) => name.trim().toLowerCase()),
-    });
+  if (kind === "nameservers") {
+    const nameservers = (rest[0] as string[] | undefined) ?? [];
+    return openSrsModifyDomain(
+      normalizedDomain,
+      kind,
+      nameservers.map((name) => name.trim().toLowerCase()),
+    );
   }
 
-  if (input.kind === "contacts") {
-    return openSrsModifyDomain({
-      ...input,
-      domain,
-      contact: normalizeContact(input.contact),
-      applyTo: input.applyTo ?? ["owner", "billing", "tech"],
-    });
+  if (kind === "contacts") {
+    const contact = rest[0] as RegistrantContact;
+    const applyTo = (rest[1] as { applyTo?: ContactType[] } | undefined)
+      ?.applyTo ?? ["owner", "billing", "tech"];
+    return openSrsModifyDomain(normalizedDomain, kind, contact, { applyTo });
   }
 
-  return openSrsModifyDomain({ ...input, domain });
+  if (kind === "auto-renew") {
+    return openSrsModifyDomain(
+      normalizedDomain,
+      kind,
+      Boolean(rest[0]),
+      Boolean(rest[1]),
+    );
+  }
+
+  if (kind === "whois-privacy") {
+    return openSrsModifyDomain(normalizedDomain, kind, Boolean(rest[0]));
+  }
+
+  if (kind === "lock") {
+    return openSrsModifyDomain(normalizedDomain, kind, Boolean(rest[0]));
+  }
+
+  throw new Error(`Unsupported domain modification kind: ${kind}`);
 }
