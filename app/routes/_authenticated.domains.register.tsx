@@ -281,6 +281,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   const whoisPrivacy = form.get("whoisPrivacy") === "on";
   const autoRenew = form.get("autoRenew") === "on";
+  const lockDomain = form.get("lockDomain") === "on";
 
   const user = getSessionUser(request);
   if (!user) {
@@ -335,6 +336,7 @@ export async function action({ request }: Route.ActionArgs) {
     legalType,
     whoisPrivacy,
     autoRenew,
+    lockDomain,
   };
 
   let result;
@@ -349,6 +351,7 @@ export async function action({ request }: Route.ActionArgs) {
       {
         whoisPrivacy,
         autoRenew,
+        lockDomain,
       },
     );
   } catch (error) {
@@ -388,6 +391,8 @@ export async function action({ request }: Route.ActionArgs) {
     domain,
     orderId: result.orderId,
     responseText: result.responseText,
+    registrarSuccess: result.isSuccess,
+    responseCode: result.responseCode,
     account: result.account,
     paymentId: payment.transactionId,
     paymentStatus: payment.responseCode,
@@ -415,6 +420,18 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
         <p className="mt-4 text-white/60">{actionData.responseText}</p>
         <dl className="mt-6 rounded border border-white/10 p-4 text-sm">
           <div className="flex justify-between gap-4">
+            <dt className="text-white/45">Registrar success</dt>
+            <dd className="font-mono">
+              {actionData.registrarSuccess ? "true" : "false"}
+            </dd>
+          </div>
+          {actionData.responseCode ? (
+            <div className="mt-2 flex justify-between gap-4">
+              <dt className="text-white/45">Registrar code</dt>
+              <dd className="font-mono">{actionData.responseCode}</dd>
+            </div>
+          ) : null}
+          <div className="mt-2 flex justify-between gap-4">
             <dt className="text-white/45">Order ID</dt>
             <dd className="font-mono">{actionData.orderId || "—"}</dd>
           </div>
@@ -621,16 +638,24 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
           <option value="" disabled>
             Legal type (.CA)
           </option>
-          <option value="CCT">CCT — Canadian citizen</option>
-          <option value="RES">RES — Permanent resident</option>
+          <option value="ABO">ABO — Aboriginal</option>
+          <option value="ASS">ASS — Association</option>
           <option value="CCO">CCO — Canadian corporation</option>
+          <option value="CCT">CCT — Canadian citizen</option>
           <option value="EDU">EDU — Educational institution</option>
           <option value="GOV">GOV — Government</option>
-          <option value="ASS">ASS — Association</option>
-          <option value="PRT">PRT — Partnership</option>
-          <option value="TDM">TDM — Trademark owner</option>
-          <option value="TRS">TRS — Trust</option>
+          <option value="HOP">HOP — Hospital</option>
+          <option value="INB">INB — Indian band</option>
+          <option value="LAM">LAM — Library, archive, or museum</option>
           <option value="LGR">LGR — Legal representative</option>
+          <option value="MAJ">MAJ — His Majesty the King</option>
+          <option value="OMK">OMK — Protected by Trademarks Act</option>
+          <option value="PLT">PLT — Political party</option>
+          <option value="PRT">PRT — Partnership</option>
+          <option value="RES">RES — Permanent resident</option>
+          <option value="TDM">TDM — Trademark owner</option>
+          <option value="TRD">TRD — Trade union</option>
+          <option value="TRS">TRS — Trust</option>
         </select>
 
         <div className="mt-3 flex flex-col gap-2">
@@ -774,6 +799,11 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
         <label className="flex items-center gap-2 text-sm text-white/70">
           <input type="checkbox" name="autoRenew" defaultChecked />
           Auto-renew
+        </label>
+
+        <label className="flex items-center gap-2 text-sm text-white/70">
+          <input type="checkbox" name="lockDomain" defaultChecked />
+          Lock domain (prevent unauthorized transfers)
         </label>
 
         {actionData && "error" in actionData && actionData.error ? (

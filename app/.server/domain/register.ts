@@ -81,7 +81,11 @@ export async function registerDomain(
   legalType: string,
   userId: string,
   userEmail: string,
-  options: { whoisPrivacy?: boolean; autoRenew?: boolean } = {},
+  options: {
+    whoisPrivacy?: boolean;
+    autoRenew?: boolean;
+    lockDomain?: boolean;
+  } = {},
 ): Promise<RegisterDomainResult> {
   const normalizedDomain = domain.trim().toLowerCase();
 
@@ -107,6 +111,7 @@ export async function registerDomain(
     {
       whoisPrivacy: options.whoisPrivacy ?? false,
       autoRenew: options.autoRenew ?? false,
+      lockDomain: options.lockDomain ?? false,
       regDomain: identity.regDomain,
     },
   );

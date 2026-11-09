@@ -149,6 +149,17 @@ const fallbackContext: DebugContextValue = {
   setIsOpen: () => undefined,
 };
 
+const debugCharset = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+function generateRandomDebugDomain() {
+  const length = 5 + Math.floor(Math.random() * 3);
+  let name = "";
+  for (let index = 0; index < length; index += 1) {
+    name += debugCharset[Math.floor(Math.random() * debugCharset.length)];
+  }
+  return `${name}.ca`;
+}
+
 export function DebugContextProvider({ children }: { children: ReactNode }) {
   const isDev = import.meta.env.DEV;
   const location = useLocation();
@@ -160,6 +171,9 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
     debugPaymentPresets.helcimApproved,
   );
   const [isOpen, setIsOpen] = useState(false);
+  const [debugRegisterDomain, setDebugRegisterDomain] = useState(
+    generateRandomDebugDomain,
+  );
 
   const applyFieldValue = (
     form: HTMLFormElement,
@@ -296,6 +310,8 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={() => {
+                    const domain = debugRegisterDomain;
+                    setDebugRegisterDomain(generateRandomDebugDomain());
                     const form = document.createElement("form");
                     form.method = "post";
                     form.action = "/login";
@@ -313,7 +329,7 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
                     const returnToInput = document.createElement("input");
                     returnToInput.type = "hidden";
                     returnToInput.name = "returnTo";
-                    returnToInput.value = "/domains/register?domain=debug01.ca";
+                    returnToInput.value = `/domains/register?domain=${domain}`;
 
                     form.appendChild(emailInput);
                     form.appendChild(passwordInput);
@@ -323,7 +339,7 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
                   }}
                   className="w-full cursor-pointer rounded border border-white/10 bg-white/[0.02] px-3 py-2 text-left text-sm text-white/70 transition hover:border-white/20 hover:text-white"
                 >
-                  Login + register debug01.ca
+                  Login + register {debugRegisterDomain}
                 </button>
               </div>
             </div>

@@ -305,6 +305,7 @@ export async function registerDomain(
   options: {
     whoisPrivacy?: boolean;
     autoRenew?: boolean;
+    lockDomain?: boolean;
     /** Existing profile domain to link the new registration to. */
     regDomain?: string;
   } = {},
@@ -323,6 +324,7 @@ export async function registerDomain(
     custom_tech_contact: "0",
     handle: "process",
     f_whois_privacy: options.whoisPrivacy ? "1" : "0",
+    f_lock_domain: options.lockDomain ? "1" : "0",
     legal_type: legalType.trim(),
     contact_set: {
       owner: toOpenSrsContact(contacts.owner),
@@ -352,7 +354,7 @@ export async function registerDomain(
 }
 
 export async function getDomain(domain: string): Promise<DomainInfo> {
-  const [allInfoResult, statusResult] = await Promise.all([
+  const [allInfoResult, statusResult, expireActionResult] = await Promise.all([
     openSrsRequest("GET", "DOMAIN", {
       domain,
       type: "all_info",
@@ -361,21 +363,52 @@ export async function getDomain(domain: string): Promise<DomainInfo> {
       domain,
       type: "status",
     }),
+    openSrsRequest("GET", "DOMAIN", {
+      domain,
+      type: "expire_action",
+    }),
   ]);
 
   const createdAtValue = allInfoResult.attributes.registry_createdate;
   const expiresAtValue =
+    expireActionResult.attributes.expiredate ??
     allInfoResult.attributes.registry_expiredate ??
     allInfoResult.attributes.expiredate;
   const updatedAtValue = allInfoResult.attributes.registry_updatedate;
-  const autoRenewValue = allInfoResult.attributes.auto_renew;
-  const letExpireValue = allInfoResult.attributes.let_expire;
+  const autoRenewValue =
+    expireActionResult.attributes.auto_renew ??
+    allInfoResult.attributes.auto_renew;
+  const letExpireValue =
+    expireActionResult.attributes.let_expire ??
+    allInfoResult.attributes.let_expire;
   const lockStateValue = statusResult.attributes.lock_state;
+  const expiresAt =
+    typeof expiresAtValue === "string"
+      ? expiresAtValue.trim() || null
+      : expiresAtValue == null
+        ? null
+        : String(expiresAtValue).trim() || null;
 
-  return {
+  let status: string | null = null;
+  if (allInfoResult.isSuccess) {
+    status = "active";
+    if (expiresAt) {
+      const hasTime = expiresAt.includes(" ") || expiresAt.includes("T");
+      const expiresAtUtc = hasTime
+        ? expiresAt.replace(" ", "T") + "Z"
+        : expiresAt + "T23:59:59Z";
+      const expiresAtMs = Date.parse(expiresAtUtc);
+      if (!Number.isNaN(expiresAtMs) && expiresAtMs < Date.now()) {
+        status = "inactive";
+      }
+    }
+  }
+
+  const result = {
     isSuccess: allInfoResult.isSuccess,
     responseCode: allInfoResult.responseCode,
     responseText: allInfoResult.responseText,
+    status,
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
     registeredAt:
       typeof createdAtValue === "string"
@@ -384,12 +417,7 @@ export async function getDomain(domain: string): Promise<DomainInfo> {
           ? null
           : String(createdAtValue).trim() || null,
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
-    expiresAt:
-      typeof expiresAtValue === "string"
-        ? expiresAtValue.trim() || null
-        : expiresAtValue == null
-          ? null
-          : String(expiresAtValue).trim() || null,
+    expiresAt,
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
     updatedAt:
       typeof updatedAtValue === "string"
@@ -412,7 +440,44 @@ export async function getDomain(domain: string): Promise<DomainInfo> {
           ? null
           : Boolean(lockStateValue),
     nameservers: nameserverNames(allInfoResult.attributes.nameserver_list),
-    raw: { ...allInfoResult.attributes, ...statusResult.attributes },
+    raw: {
+      ...allInfoResult.attributes,
+      ...statusResult.attributes,
+      ...expireActionResult.attributes,
+    },
+  };
+
+  return result;
+}
+
+export type DomainAuthCodeResult = {
+  isSuccess: boolean;
+  responseCode: string;
+  responseText: string;
+  authCode: string | null;
+  raw: Record<string, unknown>;
+};
+
+export async function getDomainAuthCode(
+  domain: string,
+): Promise<DomainAuthCodeResult> {
+  const reply = await openSrsRequest("GET", "DOMAIN", {
+    domain,
+    type: "domain_auth_info",
+  });
+  const authCodeValue = reply.attributes.domain_auth_info;
+
+  return {
+    isSuccess: reply.isSuccess,
+    responseCode: reply.responseCode,
+    responseText: reply.responseText,
+    authCode:
+      typeof authCodeValue === "string"
+        ? authCodeValue.trim() || null
+        : authCodeValue == null
+          ? null
+          : String(authCodeValue).trim() || null,
+    raw: reply.attributes,
   };
 }
 

@@ -7,7 +7,8 @@
  * because signing out is specific to this page's UI. It still verifies the
  * session and Origin before revoking it.
  */
-import { RefreshCw } from "lucide-react";
+import { Check, Copy, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import {
   data,
   Form,
@@ -15,12 +16,13 @@ import {
   redirect,
   useFetcher,
   useOutletContext,
+  useRevalidator,
 } from "react-router";
 import type { Route } from "./+types/_authenticated.dashboard";
 import type { AuthenticatedOutletContext } from "./_authenticated";
 import { getSessionUser, logout } from "../.server/auth/service";
 import { assertSameOrigin, clearSessionCookies } from "../.server/auth/http";
-import { getDomain } from "../.server/domain/get";
+import { getDomain, getDomainAuthCode } from "../.server/domain/get";
 import { listUserDomains } from "../.server/domain/list";
 import { revokeDomain } from "../.server/domain/revoke";
 import {
@@ -37,17 +39,13 @@ export async function loader({ request }: Route.LoaderArgs) {
   const trackedDomains = await Promise.all(
     domains.map(async (row) => {
       const info = await getDomain(row.domain, user.id);
-      const status =
-        info?.lockState == null
-          ? "registered"
-          : info.lockState
-            ? "locked"
-            : "unlocked";
 
       return {
         ...row,
         lockState: info?.lockState ?? null,
-        status,
+        status: info?.status ?? null,
+        autoRenew: info?.autoRenew ?? false,
+        letExpire: info?.letExpire ?? false,
       };
     }),
   );
@@ -146,8 +144,87 @@ export async function action({ request }: Route.ActionArgs) {
     }
   }
 
+  if (intent === "set-auto-renew") {
+    try {
+      const info = await getDomain(domain, user.id);
+      if (!info) {
+        return data({ error: "Not your domain." }, { status: 403 });
+      }
+      const rawValue = form.get("autoRenew");
+      const autoRenew = rawValue === "1" || rawValue === "true";
+      const { modifyDomain } = await import("../.server/domain/modify");
+      const result = await modifyDomain(
+        domain,
+        "auto-renew",
+        autoRenew,
+        info.letExpire,
+      );
+      if (!result.isSuccess) {
+        return data(
+          {
+            error: `Could not update auto-renew (code ${result.responseCode}): ${result.responseText}`,
+          },
+          { status: 502 },
+        );
+      }
+      return data({
+        autoRenewUpdated: domain,
+        autoRenew,
+        autoRenewResponse: result.responseText,
+      });
+    } catch (error) {
+      return data(
+        {
+          error:
+            error instanceof Error
+              ? error.message
+              : "Could not update auto-renew.",
+        },
+        { status: 502 },
+      );
+    }
+  }
+
+  if (intent === "get-auth-code") {
+    try {
+      const result = await getDomainAuthCode(domain, user.id);
+      if (!result) {
+        return data({ error: "Not your domain." }, { status: 403 });
+      }
+      if (!result.isSuccess) {
+        return data(
+          {
+            error: `Could not get auth code (code ${result.responseCode}): ${result.responseText}`,
+          },
+          { status: 502 },
+        );
+      }
+      if (!result.authCode) {
+        return data(
+          { error: "The registrar did not return an auth code." },
+          { status: 502 },
+        );
+      }
+      return data({ authCodeDomain: domain, authCode: result.authCode });
+    } catch (error) {
+      return data(
+        {
+          error:
+            error instanceof Error ? error.message : "Could not get auth code.",
+        },
+        { status: 502 },
+      );
+    }
+  }
+
   if (intent === "unlock" || intent === "lock") {
     try {
+      const domains = listUserDomains(user.id);
+      const matchingDomain = domains.find((row) => row.domain === domain);
+      if (!matchingDomain) {
+        return data({ error: "Not your domain." }, { status: 403 });
+      }
+
       const result =
         intent === "lock"
           ? await lockDomain(domain)
@@ -258,24 +335,51 @@ export default function Dashboard({
 }: Route.ComponentProps) {
   const { user } = useOutletContext<AuthenticatedOutletContext>();
   const { domains } = loaderData;
-  const refreshFetcher = useFetcher();
+  const revalidator = useRevalidator();
+  const [copiedDomain, setCopiedDomain] = useState<string | null>(null);
+  const [authCodes, setAuthCodes] = useState<Record<string, string>>({});
+  const lastCopiedAuthCodeRef = useRef<string | null>(null);
   const revokeFetcher = useFetcher();
   const unlockFetcher = useFetcher();
-  const logoutFetcher = useFetcher();
+  const autoRenewFetcher = useFetcher();
+  const authCodeFetcher = useFetcher();
+  const refreshPending = revalidator.state !== "idle";
 
-  const submitLogout = () => {
-    logoutFetcher.submit({ intent: "logout" }, { method: "post" });
-  };
-
-  const submitRowAction = (
-    intent: "refresh" | "revoke" | "unlock" | "lock",
-    domain: string,
-  ) => {
-    if (intent === "refresh") {
-      refreshFetcher.submit({ intent, domain }, { method: "post" });
+  useEffect(() => {
+    const data = authCodeFetcher.data;
+    if (
+      !data ||
+      typeof data !== "object" ||
+      !("authCode" in data) ||
+      !("authCodeDomain" in data)
+    ) {
       return;
     }
+    const domain = String(data.authCodeDomain);
+    const authCode = String(data.authCode);
+    const key = `${domain}:${authCode}`;
+    setAuthCodes((current) =>
+      current[domain] === authCode
+        ? current
+        : { ...current, [domain]: authCode },
+    );
+    if (lastCopiedAuthCodeRef.current === key) {
+      return;
+    }
+    lastCopiedAuthCodeRef.current = key;
+    void navigator.clipboard.writeText(authCode).then(() => {
+      setCopiedDomain(domain);
+      window.setTimeout(() => {
+        setCopiedDomain((current) => (current === domain ? null : current));
+      }, 1500);
+    });
+  }, [authCodeFetcher.data]);
 
+  const submitRowAction = (
+    intent: "revoke" | "unlock" | "lock" | "set-auto-renew" | "get-auth-code",
+    domain: string,
+    value?: string,
+  ) => {
     if (intent === "revoke") {
       const confirmed = window.confirm(
         `Are you sure you want to revoke ${domain}? This action cannot be undone.`,
@@ -292,14 +396,21 @@ export default function Dashboard({
       unlockFetcher.submit({ intent, domain }, { method: "post" });
       return;
     }
+
+    if (intent === "set-auto-renew") {
+      autoRenewFetcher.submit(
+        { intent, domain, autoRenew: value ?? "0" },
+        { method: "post" },
+      );
+      return;
+    }
+
+    if (intent === "get-auth-code") {
+      authCodeFetcher.submit({ intent, domain }, { method: "post" });
+    }
   };
 
   const fetcherError =
-    (refreshFetcher.data &&
-    typeof refreshFetcher.data === "object" &&
-    "error" in refreshFetcher.data
-      ? refreshFetcher.data.error
-      : undefined) ??
     (revokeFetcher.data &&
     typeof revokeFetcher.data === "object" &&
     "error" in revokeFetcher.data
@@ -309,6 +420,16 @@ export default function Dashboard({
     typeof unlockFetcher.data === "object" &&
     "error" in unlockFetcher.data
       ? unlockFetcher.data.error
+      : undefined) ??
+    (autoRenewFetcher.data &&
+    typeof autoRenewFetcher.data === "object" &&
+    "error" in autoRenewFetcher.data
+      ? autoRenewFetcher.data.error
+      : undefined) ??
+    (authCodeFetcher.data &&
+    typeof authCodeFetcher.data === "object" &&
+    "error" in authCodeFetcher.data
+      ? authCodeFetcher.data.error
       : undefined);
 
   const revokeMessage =
@@ -319,40 +440,66 @@ export default function Dashboard({
         `Revocation requested for ${revokeFetcher.data.revoked}.`
       : undefined;
 
-  const unlockMessage =
-    unlockFetcher.data &&
-    typeof unlockFetcher.data === "object" &&
-    "unlocked" in unlockFetcher.data
-      ? unlockFetcher.data.unlockResponse ||
+  const autoRenewMessage = (() => {
+    if (
+      !autoRenewFetcher.data ||
+      typeof autoRenewFetcher.data !== "object" ||
+      !("autoRenewUpdated" in autoRenewFetcher.data)
+    ) {
+      return undefined;
+    }
+    const enabled =
+      "autoRenew" in autoRenewFetcher.data && autoRenewFetcher.data.autoRenew;
+    return `Auto-renew ${enabled ? "enabled" : "disabled"} for ${autoRenewFetcher.data.autoRenewUpdated}.`;
+  })();
+
+  const lockMessage = (() => {
+    if (!unlockFetcher.data || typeof unlockFetcher.data !== "object") {
+      return undefined;
+    }
+    if ("locked" in unlockFetcher.data) {
+      return (
+        unlockFetcher.data.lockResponse ||
+        `Lock requested for ${unlockFetcher.data.locked}.`
+      );
+    }
+    if ("unlocked" in unlockFetcher.data) {
+      return (
+        unlockFetcher.data.unlockResponse ||
         `Unlock requested for ${unlockFetcher.data.unlocked}.`
-      : undefined;
+      );
+    }
+    return undefined;
+  })();
 
   return (
     <main className="m-auto w-full max-w-3xl px-6 py-12">
-      <p className="text-maroon-400 font-mono text-xs tracking-[0.2em] uppercase">
-        authenticated session
-      </p>
       <h1 className="mt-2 text-3xl font-semibold">Welcome, {user.name}</h1>
       <p className="mt-2 text-white/55">{user.email}</p>
 
-      <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5">
-        <h2 className="font-semibold">Auth service</h2>
-        <p className="mt-1 text-sm text-white/55">
-          Your access and refresh JWTs are stored in HttpOnly cookies. Access
-          tokens expire after 15 minutes; refresh tokens rotate on use and last
-          30 days.
-        </p>
-      </section>
-
-      <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5">
+      <section className="mt-8">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-xl font-semibold">Your domains</h2>
-          <Link
-            to="/domains/search"
-            className="text-maroon-300 hover:text-maroon-200 text-sm"
-          >
-            Search for a domain
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link
+              to="/domains/search"
+              className="text-maroon-300 hover:text-maroon-200 text-sm"
+            >
+              Search for a domain
+            </Link>
+            <button
+              type="button"
+              aria-label="Refresh domains"
+              title="Refresh"
+              onClick={() => revalidator.revalidate()}
+              disabled={refreshPending}
+              className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-white/10 text-white/60 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${refreshPending ? "animate-spin" : ""}`}
+              />
+            </button>
+          </div>
         </div>
 
         {fetcherError ? (
@@ -365,8 +512,12 @@ export default function Dashboard({
           <p className="mt-4 text-sm text-white/70">{revokeMessage}</p>
         ) : null}
 
-        {unlockMessage ? (
-          <p className="mt-4 text-sm text-white/70">{unlockMessage}</p>
+        {autoRenewMessage ? (
+          <p className="mt-4 text-sm text-white/70">{autoRenewMessage}</p>
+        ) : null}
+
+        {lockMessage ? (
+          <p className="mt-4 text-sm text-white/70">{lockMessage}</p>
         ) : null}
 
         {domains.length === 0 ? (
@@ -378,13 +529,14 @@ export default function Dashboard({
             .
           </p>
         ) : (
-          <div className="mt-4 overflow-hidden rounded-lg border border-white/10">
-            <table className="w-full text-left text-sm">
+          <div className="mt-4 overflow-x-auto rounded-lg border border-white/10">
+            <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="bg-white/[0.02] text-white/55">
                 <tr>
                   <th className="px-3 py-2 font-medium">Domain</th>
                   <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Registered</th>
+                  <th className="px-3 py-2 font-medium">Locked</th>
+                  <th className="px-3 py-2 font-medium">Auto-renew</th>
                   <th className="px-3 py-2 font-medium">Expires</th>
                   <th className="px-3 py-2 text-right font-medium">Actions</th>
                 </tr>
@@ -393,88 +545,193 @@ export default function Dashboard({
                 {domains.map((row) => {
                   const isLocked = row.lockState === true;
                   const isUnlocked = row.lockState === false;
-                  const refreshPending =
-                    refreshFetcher.state === "submitting" &&
-                    refreshFetcher.formData?.get("domain") === row.domain;
                   const revokePending =
-                    revokeFetcher.state === "submitting" &&
+                    revokeFetcher.state !== "idle" &&
                     revokeFetcher.formData?.get("domain") === row.domain;
                   const lockPending =
-                    unlockFetcher.state === "submitting" &&
+                    unlockFetcher.state !== "idle" &&
                     unlockFetcher.formData?.get("domain") === row.domain;
+                  const authCodePending =
+                    authCodeFetcher.state !== "idle" &&
+                    authCodeFetcher.formData?.get("domain") === row.domain;
+                  const autoRenewPending =
+                    autoRenewFetcher.state !== "idle" &&
+                    autoRenewFetcher.formData?.get("domain") === row.domain;
+                  const fetchedAuthCode = authCodes[row.domain] ?? null;
                   const actionDisabled =
-                    lockPending || refreshPending || revokePending;
-                  const statusLabel =
-                    row.lockState == null
-                      ? "registered"
-                      : row.lockState
-                        ? "locked"
-                        : "unlocked";
+                    lockPending ||
+                    refreshPending ||
+                    revokePending ||
+                    authCodePending ||
+                    autoRenewPending;
+                  const lockIntent = isLocked ? "unlock" : "lock";
+                  const lockKnown = row.lockState !== null;
 
                   return (
                     <tr key={row.domain} className="border-t border-white/8">
                       <td className="px-3 py-3 font-mono">{row.domain}</td>
-                      <td className="px-3 py-3 text-white/70">{statusLabel}</td>
                       <td className="px-3 py-3 text-white/70">
-                        {row.registered_at
-                          ? new Date(row.registered_at * 1000)
-                              .toISOString()
-                              .slice(0, 10)
-                          : "—"}
+                        {row.status ?? "—"}
                       </td>
-                      <td className="px-3 py-3 text-white/70">
-                        {row.expires_at ?? "—"}
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isLocked}
+                            aria-label={
+                              isLocked
+                                ? `Unlock ${row.domain}`
+                                : `Lock ${row.domain}`
+                            }
+                            title={
+                              isLocked
+                                ? "Locked"
+                                : isUnlocked
+                                  ? "Unlocked"
+                                  : "Lock state unknown"
+                            }
+                            disabled={actionDisabled || !lockKnown}
+                            onClick={() =>
+                              submitRowAction(lockIntent, row.domain)
+                            }
+                            className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors ${
+                                isLocked
+                                  ? "border-emerald-500/60 bg-emerald-500/70"
+                                  : "border-white/15 bg-white/10"
+                              }`}
+                            >
+                              <span
+                                className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                                  isLocked ? "translate-x-4" : "translate-x-0"
+                                }`}
+                              />
+                            </span>
+                          </button>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={row.autoRenew}
+                          aria-label={
+                            row.autoRenew
+                              ? `Disable auto-renew for ${row.domain}`
+                              : `Enable auto-renew for ${row.domain}`
+                          }
+                          title={
+                            row.autoRenew ? "Auto-renew on" : "Auto-renew off"
+                          }
+                          disabled={actionDisabled}
+                          onClick={() =>
+                            submitRowAction(
+                              "set-auto-renew",
+                              row.domain,
+                              row.autoRenew ? "0" : "1",
+                            )
+                          }
+                          className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={`relative inline-flex h-5 w-9 shrink-0 rounded-full border transition-colors ${
+                              row.autoRenew
+                                ? "border-emerald-500/60 bg-emerald-500/70"
+                                : "border-white/15 bg-white/10"
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                                row.autoRenew
+                                  ? "translate-x-4"
+                                  : "translate-x-0"
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      </td>
+                      <td
+                        className="px-3 py-3 text-white/70"
+                        title={row.expires_at ?? undefined}
+                      >
+                        {row.expires_at ? row.expires_at.split(" ")[0] : "—"}
                       </td>
                       <td className="px-3 py-3">
                         <div className="flex items-center justify-end gap-2">
-                          {isLocked ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                submitRowAction("unlock", row.domain)
-                              }
-                              disabled={actionDisabled}
-                              className="cursor-pointer rounded border border-white/10 px-2 py-1 text-xs whitespace-nowrap text-white/60 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                            >
-                              Unlock
-                            </button>
-                          ) : null}
-
                           {isUnlocked ? (
                             <button
                               type="button"
-                              onClick={() =>
-                                submitRowAction("lock", row.domain)
+                              aria-label={
+                                fetchedAuthCode
+                                  ? copiedDomain === row.domain
+                                    ? `Auth code copied for ${row.domain}`
+                                    : `Copy auth code for ${row.domain}`
+                                  : `Get auth code for ${row.domain}`
                               }
+                              title={
+                                fetchedAuthCode
+                                  ? copiedDomain === row.domain
+                                    ? "Copied"
+                                    : "Copy auth code"
+                                  : authCodePending
+                                    ? "Getting auth code…"
+                                    : "Get auth code"
+                              }
+                              onClick={async () => {
+                                if (fetchedAuthCode) {
+                                  await navigator.clipboard.writeText(
+                                    fetchedAuthCode,
+                                  );
+                                  setCopiedDomain(row.domain);
+                                  window.setTimeout(() => {
+                                    setCopiedDomain((current) =>
+                                      current === row.domain ? null : current,
+                                    );
+                                  }, 1500);
+                                  return;
+                                }
+                                submitRowAction("get-auth-code", row.domain);
+                              }}
                               disabled={actionDisabled}
-                              className="cursor-pointer rounded border border-white/10 px-2 py-1 text-xs whitespace-nowrap text-white/60 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                              className="flex cursor-pointer items-center gap-1.5 rounded border border-white/10 px-2 py-1 text-xs whitespace-nowrap text-white/70 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
                             >
-                              Lock
+                              {fetchedAuthCode ? (
+                                <>
+                                  <span className="font-mono">
+                                    {fetchedAuthCode}
+                                  </span>
+                                  {copiedDomain === row.domain ? (
+                                    <Check className="h-3.5 w-3.5 shrink-0" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5 shrink-0" />
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <span>Get auth code</span>
+                                  <Copy
+                                    className={`h-3.5 w-3.5 shrink-0 ${authCodePending ? "animate-pulse" : ""}`}
+                                  />
+                                </>
+                              )}
                             </button>
                           ) : null}
-
                           <button
                             type="button"
+                            aria-label={`Revoke ${row.domain}`}
+                            title={`Revoke ${row.domain}`}
                             onClick={() =>
                               submitRowAction("revoke", row.domain)
                             }
                             disabled={actionDisabled}
-                            className="border-maroon-500/50 bg-maroon-500/10 text-maroon-200 hover:border-maroon-400 hover:text-maroon-100 cursor-pointer rounded border px-2 py-1 text-xs whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-white/35 disabled:hover:border-white/10 disabled:hover:text-white/35"
+                            className="border-maroon-500/50 bg-maroon-500/10 text-maroon-200 hover:border-maroon-400 hover:text-maroon-100 flex h-8 w-8 cursor-pointer items-center justify-center rounded border transition-colors disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-white/35 disabled:hover:border-white/10 disabled:hover:text-white/35"
                           >
-                            Revoke
-                          </button>
-
-                          <button
-                            type="button"
-                            aria-label={`Refresh ${row.domain}`}
-                            title="Refresh"
-                            onClick={() =>
-                              submitRowAction("refresh", row.domain)
-                            }
-                            disabled={actionDisabled || revokePending}
-                            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-white/10 text-white/60 transition-colors hover:border-white/25 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
