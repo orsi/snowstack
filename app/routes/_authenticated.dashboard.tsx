@@ -212,10 +212,17 @@ export async function action({ request }: Route.ActionArgs) {
       country: "CA".toString().trim().toUpperCase(),
     };
     try {
-      const result = await transferDomain(domain, authCode, contact, {
-        whoisPrivacy: false,
-        autoRenew: false,
-      });
+      const result = await transferDomain(
+        domain,
+        authCode,
+        contact,
+        user.id,
+        user.email,
+        {
+          whoisPrivacy: false,
+          autoRenew: false,
+        },
+      );
 
       if (!result.isSuccess) {
         return data(
@@ -398,7 +405,11 @@ export default function Dashboard({
                   const actionDisabled =
                     lockPending || refreshPending || revokePending;
                   const statusLabel =
-                    row.lockState == null ? "registered" : row.lockState ? "locked" : "unlocked";
+                    row.lockState == null
+                      ? "registered"
+                      : row.lockState
+                        ? "locked"
+                        : "unlocked";
 
                   return (
                     <tr key={row.domain} className="border-t border-white/8">

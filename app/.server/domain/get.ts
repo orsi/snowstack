@@ -1,7 +1,7 @@
 /**
  * Domain details from the registrar.
  */
-import { getDb } from "../auth/db";
+import { getDb } from "../db";
 import { getDomain as openSrsGetDomain } from "../third-party/opensrs";
 
 /** Dates are registrar date strings in "YYYY-MM-DD HH:MM:SS" UTC. */

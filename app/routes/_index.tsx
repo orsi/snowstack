@@ -49,35 +49,67 @@ export default function Page({ loaderData }: Route.ComponentProps) {
 
           <ol className="mt-4 border-t border-white/8">
             {[
-            { index: "01", label: "signup", detail: "public registration" },
-            { index: "02", label: "login", detail: "email + password" },
-            { index: "03", label: "sessions", detail: "jwt access + refresh cookies" },
-            { index: "04", label: "token rotation", detail: "refresh tokens rotate on use" },
-            { index: "05", label: "sign out", detail: "revokes tokens, clears cookies" },
-            { index: "06", label: "password reset", detail: "single-use, expiring tokens" },
-            { index: "07", label: "introspection api", detail: "session check for other services" },
-            { index: "08", label: "protected dashboard", detail: "pathless guard layout" },
-            { index: "09", label: "sqlite storage", detail: "./data/auth.db, built-in driver" },
-            { index: "10", label: "rate limiting", detail: "in-memory, per ip + email" },
-          ].map((item) => (
-            <li
-              key={item.index}
-              className="group flex items-baseline gap-4 border-b border-white/8 py-2.5 transition-colors hover:bg-white/[0.02] sm:gap-6"
-            >
-              <span className="w-6 shrink-0 font-mono text-[10px] text-maroon-400/80 tabular-nums">
-                {item.index}
-              </span>
-              <span className="text-sm font-medium tracking-tight text-gray-50 transition-colors group-hover:text-white">
-                {item.label}
-              </span>
-              <span className="ml-auto hidden text-right font-mono text-[10px] tracking-wide text-white/35 transition-colors group-hover:text-white/55 sm:block">
-                {item.detail}
-              </span>
-            </li>
-          ))}
-        </ol>
+              { index: "01", label: "signup", detail: "public registration" },
+              { index: "02", label: "login", detail: "email + password" },
+              {
+                index: "03",
+                label: "sessions",
+                detail: "jwt access + refresh cookies",
+              },
+              {
+                index: "04",
+                label: "token rotation",
+                detail: "refresh tokens rotate on use",
+              },
+              {
+                index: "05",
+                label: "sign out",
+                detail: "revokes tokens, clears cookies",
+              },
+              {
+                index: "06",
+                label: "password reset",
+                detail: "single-use, expiring tokens",
+              },
+              {
+                index: "07",
+                label: "introspection api",
+                detail: "session check for other services",
+              },
+              {
+                index: "08",
+                label: "protected dashboard",
+                detail: "pathless guard layout",
+              },
+              {
+                index: "09",
+                label: "sqlite storage",
+                detail: "./data/app.db, built-in driver",
+              },
+              {
+                index: "10",
+                label: "rate limiting",
+                detail: "in-memory, per ip + email",
+              },
+            ].map((item) => (
+              <li
+                key={item.index}
+                className="group flex items-baseline gap-4 border-b border-white/8 py-2.5 transition-colors hover:bg-white/[0.02] sm:gap-6"
+              >
+                <span className="text-maroon-400/80 w-6 shrink-0 font-mono text-[10px] tabular-nums">
+                  {item.index}
+                </span>
+                <span className="text-sm font-medium tracking-tight text-gray-50 transition-colors group-hover:text-white">
+                  {item.label}
+                </span>
+                <span className="ml-auto hidden text-right font-mono text-[10px] tracking-wide text-white/35 transition-colors group-hover:text-white/55 sm:block">
+                  {item.detail}
+                </span>
+              </li>
+            ))}
+          </ol>
 
-        {user ? (
+          {user ? (
             <div className="mt-6 rounded-lg border border-white/10 bg-white/[0.03] p-4">
               <p className="text-maroon-400 font-mono text-[10px] tracking-[0.2em] uppercase">
                 signed in as {user.name}

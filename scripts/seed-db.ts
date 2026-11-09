@@ -8,8 +8,7 @@
  */
 import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { authConfig } from "../app/.server/auth/config.ts";
-import { getDb, nowSeconds } from "../app/.server/auth/db.ts";
+import { DB_PATH, getDb, nowSeconds } from "../app/.server/db.ts";
 
 const PRODUCTION_ENV_VARS = [
   "NODE_ENV",
@@ -58,7 +57,7 @@ const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const pad = (value: number) => String(value).padStart(3, "0");
 
-console.log(`[db:seed] Seeding mock data in ${authConfig.dbPath}`);
+console.log(`[db:seed] Seeding mock data in ${DB_PATH}`);
 console.log("[db:seed] Existing database rows will be replaced.");
 
 db.exec("BEGIN IMMEDIATE");

@@ -13,8 +13,12 @@
  *   5. Password reset bumps users.token_version, invalidating all sessions.
  */
 import { randomUUID } from "node:crypto";
-import { getDb, nowSeconds } from "./db";
-import { authConfig } from "./config";
+import { getDb, nowSeconds } from "../db";
+import {
+  ACCESS_TOKEN_SECONDS,
+  ALLOW_DEV_RESET_LINKS,
+  RESET_TOKEN_SECONDS,
+} from "./config";
 import { AuthError, assertAuth } from "./errors";
 import { sendPasswordResetEmail } from "./email";
 import { hashPassword, validatePassword, verifyPassword } from "./password";
@@ -376,12 +380,7 @@ export function logout(request: Request): void {
          VALUES (?, ?, ?, ?)
          ON CONFLICT(jti) DO NOTHING`,
         )
-        .run(
-          payload.jti,
-          payload.sub,
-          now + authConfig.accessTokenSeconds,
-          now,
-        );
+        .run(payload.jti, payload.sub, now + ACCESS_TOKEN_SECONDS, now);
     } catch {
       // Expired or invalid access tokens simply disappear with the cookie.
     }
@@ -443,12 +442,12 @@ export async function requestPasswordReset(
       randomUUID(),
       user.id,
       sha256(rawToken),
-      now + authConfig.resetTokenSeconds,
+      now + RESET_TOKEN_SECONDS,
       now,
     );
 
   await sendPasswordResetEmail({ to: user.email, resetUrl });
-  return authConfig.allowDevResetLinks ? { devResetUrl: resetUrl } : {};
+  return ALLOW_DEV_RESET_LINKS ? { devResetUrl: resetUrl } : {};
 }
 
 /**

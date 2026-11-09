@@ -1,7 +1,7 @@
 /**
  * Domains recorded for a user.
  */
-import { getDb } from "../auth/db";
+import { getDb } from "../db";
 
 export type UserDomain = {
   domain: string;

@@ -1,6 +1,6 @@
 # Auth service
 
-This repository contains a small, self-contained auth server for same-origin applications. It is intended for projects hosted on one domain and reused as the bootstrapping auth layer for other services.
+This repository contains a small, self-contained auth server for same-origin applications, now extended with .CA domain registration (via OpenSRS) and payment checkout (via Helcim). It is intended for projects hosted on one domain and reused as the bootstrapping auth layer for other services.
 
 ## What is included
 
@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-The database always lives at `./data/auth.db`; the path is intentionally not configurable.
+The database always lives at `./data/app.db`; the path is intentionally not configurable.
 
 That works without extra setup on a normal host because files written to the project persist across restarts. It is not enough by itself inside a container: container filesystems are usually ephemeral, so recreating the container during a deploy would discard `/app/data`. For container deployments, mount a volume:
 
@@ -35,8 +35,9 @@ docker run -p 3000:3000 -e JWT_SECRET=... -v self-hosted-auth-data:/app/data you
 
 Local development uses the same path; no volume is required there.
 
-For local testing, `npm run db:seed` replaces all auth rows with 25 deterministic mock rows per table. `npm run db:empty` clears those tables. Both scripts refuse to run when common production environment markers are set; [`DEBUG_SEED.md`](./DEBUG_SEED.md) documents the mock users.
+For local testing, `npm run db:seed` replaces all auth rows with 25 deterministic mock rows per table. It is destructive — there is no separate empty script; run `db:seed` to reset. The script refuses to run when common production environment markers are set; [`DEBUG_SEED.md`](./DEBUG_SEED.md) documents the mock users.
 If you run a production build over plain local HTTP for smoke tests, set `AUTH_ALLOW_INSECURE_COOKIES=true`, but never set it in real deployments.
+The domain registration and payment features additionally read `OPENSRS_*` (test endpoint unless `OPENSRS_ENV=live`) and `HELCIM_*` (sandbox by default) from the environment; see `.env.example`.
 
 ## HTTP endpoints
 
@@ -54,16 +55,20 @@ Other services should call `POST /api/auth/introspect` with the browser's cookie
 
 ## Pages
 
+- `/` — home; shows signed-out CTAs or a link to the dashboard
 - `/signup` — create account
 - `/login` — sign in
-- `/dashboard` — protected page
+- `/dashboard` — protected page; also lists the user's registered domains and supports session and domain actions (lock/unlock, transfer-in)
+- `/domains/search` — .CA domain availability search (registration links from results)
+- `/domains/register?domain=...` — registration form for an available .CA domain
+- `/services` — static explainer page about the services behind the stack (payments etc.)
 - `/password-reset` — request reset link
 - `/password-reset/:token` — set a new password
 
 ## Security notes
 
 - Passwords are bcrypt-hashed (cost 12) and must be at least 12 characters.
-- JWT secrets come from `JWT_SECRET`; production refuses to start without one.
+- JWT secrets come from `JWT_SECRET`; auth-token operations fail closed in production when it is unset, so a production server must be started with one.
 - Access tokens live 15 minutes; refresh tokens live 30 days and rotate on refresh.
 - Password reset bumps the user's token version and revokes refresh tokens.
 - Reset responses do not reveal whether an email exists.

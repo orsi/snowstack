@@ -35,5 +35,5 @@ WORKDIR /app
 # SQLite. Example:
 #   docker volume create self-hosted-auth-data
 #   docker run -p 3000:3000 -e JWT_SECRET=... -v self-hosted-auth-data:/app/data your-image
-# The app always uses ./data/auth.db inside the container (/app/data/auth.db).
+# The app always uses ./data/app.db inside the container (/app/data/app.db).
 CMD ["npm", "run", "start"]

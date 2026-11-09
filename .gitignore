@@ -9,5 +9,5 @@
 /.react-router/
 /build/
 
-# SQLite data written by the auth service. Contains account hashes and tokens.
+# SQLite data. Contains account hashes and tokens.
 /data/

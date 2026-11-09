@@ -11,7 +11,13 @@
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
-import { authConfig, getJwtSecret } from "./config";
+import {
+  ACCESS_TOKEN_SECONDS,
+  JWT_AUDIENCE,
+  JWT_ISSUER,
+  REFRESH_TOKEN_SECONDS,
+  getJwtSecret,
+} from "./config";
 import { AuthError, assertAuth } from "./errors";
 
 export type TokenType = "access" | "refresh";
@@ -54,9 +60,7 @@ function signToken(
   // `jti` is the token's unique id; revoking it blocks this exact JWT.
   const jti = randomUUID();
   const maxAge =
-    type === "access"
-      ? authConfig.accessTokenSeconds
-      : authConfig.refreshTokenSeconds;
+    type === "access" ? ACCESS_TOKEN_SECONDS : REFRESH_TOKEN_SECONDS;
   const now = Math.floor(Date.now() / 1000);
 
   return {
@@ -65,8 +69,8 @@ function signToken(
     token: jwt.sign({ tv: tokenVersion, type }, getJwtSecret(), {
       algorithm: "HS256",
       expiresIn: maxAge,
-      issuer: authConfig.issuer,
-      audience: authConfig.audience,
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
       jwtid: jti,
       subject: userId,
     }),
@@ -95,8 +99,8 @@ export function verifyToken(
     const decoded = jwt.verify(token, getJwtSecret(), {
       // Pin the algorithm so an attacker cannot downgrade to an untrusted one.
       algorithms: ["HS256"],
-      issuer: authConfig.issuer,
-      audience: authConfig.audience,
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
     });
 
     assertAuth(

@@ -47,7 +47,7 @@ npm run build
 JWT_SECRET=... npm start
 ```
 
-The SQLite database always lives at `./data/auth.db`. That path is intentional: there is no `AUTH_DB_PATH` to misconfigure, and local development works without volume setup.
+The SQLite database always lives at `./data/app.db`. That path is intentional: there is no `DB_PATH` to misconfigure, and local development works without volume setup.
 
 Container filesystems are ephemeral, so a container recreated during a deploy normally loses `/app/data`. If accounts and tokens must survive that, mount a volume:
 

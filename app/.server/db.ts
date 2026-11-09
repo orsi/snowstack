@@ -1,11 +1,15 @@
 /**
  * SQLite schema and connection helpers.
  *
- * The database stores everything the auth service needs at runtime:
+ * This is the single database for the whole server — auth and domain
+ * features share it:
  *   - users: identity + password hash + token version (for session invalidation)
  *   - refresh_tokens: hashed refresh credentials, so a DB leak does not leak usable tokens
  *   - access_token_revocations: revoked short-lived access token IDs (`jti`)
  *   - password_reset_tokens: single-use reset credentials, stored as SHA-256 hashes
+ *   - domains: registrations recorded through this app, tied to the user
+ *   - opensrs_registrants: the registrar login generated for a user's first
+ *     domain, so later registrations link to the same OpenSRS profile
  *
  * `token_version` is bumped on password reset. Access tokens carry the version
  * at issue time, so bumping it invalidates every outstanding access token for
@@ -14,10 +18,19 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { authConfig } from "./config.ts";
 
 /**
- * Canonical auth schema. Kept in the database module because this is the code
+ * The database path is fixed at ./data/app.db on purpose: there is one
+ * well-known location and no `DB_PATH` to misconfigure. A regular host
+ * persists the file across restarts. Inside a container the writable
+ * filesystem is usually ephemeral, so deployments must mount ./data (or
+ * /app/data in Docker) as a volume if data should survive container
+ * replacement.
+ */
+export const DB_PATH = path.join(process.cwd(), "data", "app.db");
+
+/**
+ * Canonical app schema. Kept in the database module because this is the code
  * that applies it; scripts use the exported database connection rather than
  * maintaining a separate copy.
  */
@@ -89,6 +102,19 @@ export const AUTH_SCHEMA = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_domains_user_id ON domains(user_id);
+
+  -- OpenSRS registrant profile per user. The first successful registration
+  -- generates a reg_username from the user's email and remembers it here,
+  -- together with the domain that owns the OpenSRS profile. Later
+  -- registrations reuse the username and send reg_domain so the new domain
+  -- joins the same profile. The registrant password is generated per call
+  -- only and never stored.
+  CREATE TABLE IF NOT EXISTS opensrs_registrants (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    reg_username TEXT NOT NULL UNIQUE,
+    reg_domain TEXT,
+    created_at INTEGER NOT NULL
+  );
 `;
 
 /**
@@ -105,9 +131,9 @@ export function getDb(): DatabaseSync {
 
   // Ensure the database file's parent directory exists before opening it. This
   // lets a fresh clone work out of the box without a manual mkdir step.
-  mkdirSync(path.dirname(authConfig.dbPath), { recursive: true });
+  mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
-  const db = new DatabaseSync(authConfig.dbPath);
+  const db = new DatabaseSync(DB_PATH);
   db.exec("PRAGMA foreign_keys = ON;");
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec(AUTH_SCHEMA);

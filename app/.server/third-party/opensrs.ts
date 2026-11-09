@@ -21,6 +21,7 @@ import type {
   ContactType,
   RegistrantAccount,
   RegistrantContact,
+  RegistrantContacts,
 } from "../domain/register";
 import type { RegisterDomainResult } from "../domain/register";
 import type { RenewDomainResult } from "../domain/renew";
@@ -298,10 +299,15 @@ export async function lookupDomain(
 export async function registerDomain(
   domain: string,
   periodYears: number,
-  contacts: Record<ContactType, RegistrantContact>,
+  contacts: RegistrantContacts,
   account: RegistrantAccount,
   legalType: string,
-  options: { whoisPrivacy?: boolean; autoRenew?: boolean } = {},
+  options: {
+    whoisPrivacy?: boolean;
+    autoRenew?: boolean;
+    /** Existing profile domain to link the new registration to. */
+    regDomain?: string;
+  } = {},
 ): Promise<RegisterDomainResult> {
   // OpenSRS requires a registrant profile login; the general registration has
   // already generated it.
@@ -313,7 +319,8 @@ export async function registerDomain(
     reg_password: account.password,
     period: String(periodYears),
     custom_nameservers: "0",
-    custom_tech_contact: "1",
+    // The registrar applies the reseller's default tech contact.
+    custom_tech_contact: "0",
     handle: "process",
     f_whois_privacy: options.whoisPrivacy ? "1" : "0",
     legal_type: legalType.trim(),
@@ -321,9 +328,10 @@ export async function registerDomain(
       owner: toOpenSrsContact(contacts.owner),
       admin: toOpenSrsContact(contacts.admin),
       billing: toOpenSrsContact(contacts.billing),
-      tech: toOpenSrsContact(contacts.tech),
     },
   };
+
+  if (options.regDomain) attributes.reg_domain = options.regDomain;
 
   const reply = await openSrsRequest("SW_REGISTER", "DOMAIN", attributes);
   const registrationId = reply.attributes.id;
@@ -656,13 +664,15 @@ export async function getTransfersAway(
 export async function transferDomain(
   domain: string,
   authCode: string,
-  contacts: Record<ContactType, RegistrantContact>,
+  contacts: RegistrantContacts,
   account: RegistrantAccount,
   options: {
     whoisPrivacy?: boolean;
     legalType?: string;
     nameservers?: string[];
     autoRenew?: boolean;
+    /** Existing profile domain to link the transferred domain to. */
+    regDomain?: string;
   } = {},
 ): Promise<TransferDomainResult> {
   const attributes: Record<string, unknown> = {
@@ -672,18 +682,19 @@ export async function transferDomain(
     reg_username: account.username,
     reg_password: account.password,
     auth_info: authCode,
-    custom_tech_contact: "1",
+    // The registrar applies the reseller's default tech contact.
+    custom_tech_contact: "0",
     handle: "process",
     f_whois_privacy: options.whoisPrivacy ? "1" : "0",
     contact_set: {
       owner: toOpenSrsContact(contacts.owner),
       admin: toOpenSrsContact(contacts.admin),
       billing: toOpenSrsContact(contacts.billing),
-      tech: toOpenSrsContact(contacts.tech),
     },
   };
 
   if (options.legalType) attributes.legal_type = options.legalType.trim();
+  if (options.regDomain) attributes.reg_domain = options.regDomain;
   if ((options.nameservers ?? []).length > 0) {
     attributes.custom_transfer_nameservers = "1";
     attributes.nameserver_list = (options.nameservers ?? []).map(

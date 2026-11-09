@@ -1,7 +1,6 @@
 /**
  * Domain transfer workflow.
  */
-import { randomBytes } from "node:crypto";
 import {
   cancelTransfer as openSrsCancelTransfer,
   getTransfersAway as openSrsGetTransfersAway,
@@ -10,12 +9,16 @@ import {
   transferDomain as openSrsTransferDomain,
 } from "../third-party/opensrs";
 import { modifyDomain } from "./modify";
-import {
-  TECHNICAL_CONTACT,
-  type ContactType,
-  type RegistrantAccount,
-  type RegistrantContact,
+import type {
+  RegistrantAccount,
+  RegistrantContact,
+  RegistrantContacts,
 } from "./register";
+import {
+  generateRegistrantPassword,
+  recordRegistrantProfile,
+  resolveRegistrantIdentity,
+} from "./registrant";
 /**
  * A transfer with the app's defaults applied and its values normalized.
  */
@@ -24,7 +27,7 @@ export type DomainTransfer = {
   domain: string;
   authCode: string;
   /** The registrant, applied to every contact role the app collects. */
-  contacts: Record<ContactType, RegistrantContact>;
+  contacts: RegistrantContacts;
   account: RegistrantAccount;
   whoisPrivacy: boolean;
   legalType?: string;
@@ -123,10 +126,12 @@ export function getTransfersAway(
   }));
 }
 
-export function transferDomain(
+export async function transferDomain(
   domain: string,
   authCode: string,
   contact: RegistrantContact,
+  userId: string,
+  userEmail: string,
   options: {
     whoisPrivacy?: boolean;
     legalType?: string;
@@ -136,23 +141,22 @@ export function transferDomain(
 ): Promise<TransferDomainResult> {
   const normalizedDomain = domain.trim().toLowerCase();
 
+  // Reuse the OpenSRS registrant profile recorded for this user when one
+  // exists; reg_domain links the transferred domain to it. The password is
+  // never stored, so a fresh one is generated for every registrar call.
+  const identity = resolveRegistrantIdentity(userId, userEmail);
   const account: RegistrantAccount = {
-    username: `u${randomBytes(6).toString("hex")}`.slice(0, 12),
-    password: randomBytes(9)
-      .toString("base64url")
-      .replaceAll("-", "x")
-      .replaceAll("_", "x")
-      .slice(0, 14),
+    username: identity.username,
+    password: generateRegistrantPassword(),
   };
 
-  return openSrsTransferDomain(
+  const result = await openSrsTransferDomain(
     normalizedDomain,
     authCode.trim(),
     {
       owner: contact,
       admin: contact,
       billing: contact,
-      tech: TECHNICAL_CONTACT,
     },
     account,
     {
@@ -162,6 +166,23 @@ export function transferDomain(
         name.trim().toLowerCase(),
       ),
       autoRenew: options.autoRenew ?? false,
+      regDomain: identity.regDomain,
     },
   );
+
+  if (result.isSuccess && !identity.hasProfile) {
+    // The transfer already happened at the registrar; don't mask that behind
+    // a local bookkeeping failure. The transferred domain owns the OpenSRS
+    // profile, so it becomes this user's reg_domain candidate.
+    try {
+      recordRegistrantProfile(userId, userEmail, normalizedDomain);
+    } catch (error) {
+      console.error(
+        "[domains] failed to record OpenSRS registrant profile",
+        error,
+      );
+    }
+  }
+
+  return result;
 }

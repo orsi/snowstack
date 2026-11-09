@@ -7,7 +7,12 @@
  * rules here prevents each route from re-implementing (and subtly mis-setting)
  * cookie security attributes.
  */
-import { authConfig } from "./config";
+import {
+  ACCESS_TOKEN_SECONDS,
+  ALLOW_INSECURE_COOKIES,
+  IS_PRODUCTION,
+  REFRESH_TOKEN_SECONDS,
+} from "./config";
 import { AuthError } from "./errors";
 
 /**
@@ -89,7 +94,7 @@ export function serializeCookie(
     `Max-Age=${Math.max(0, Math.floor(maxAge))}`,
   ];
 
-  if (authConfig.isProduction && !authConfig.allowInsecureCookies) {
+  if (IS_PRODUCTION && !ALLOW_INSECURE_COOKIES) {
     attributes.push("Secure");
   }
   return attributes.join("; ");
@@ -98,7 +103,7 @@ export function serializeCookie(
 export function accessCookie(token: string) {
   return serializeCookie(ACCESS_COOKIE_NAME, token, {
     path: "/",
-    maxAge: authConfig.accessTokenSeconds,
+    maxAge: ACCESS_TOKEN_SECONDS,
   });
 }
 
@@ -106,7 +111,7 @@ export function refreshCookie(token: string) {
   // Refresh credentials are only useful for refresh/logout, so scope them away.
   return serializeCookie(REFRESH_COOKIE_NAME, token, {
     path: API_COOKIE_PATH,
-    maxAge: authConfig.refreshTokenSeconds,
+    maxAge: REFRESH_TOKEN_SECONDS,
   });
 }
 

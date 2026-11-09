@@ -280,6 +280,7 @@ export async function action({ request }: Route.ActionArgs) {
   }
 
   const whoisPrivacy = form.get("whoisPrivacy") === "on";
+  const autoRenew = form.get("autoRenew") === "on";
 
   const user = getSessionUser(request);
   if (!user) {
@@ -333,13 +334,23 @@ export async function action({ request }: Route.ActionArgs) {
     periodYears: period,
     legalType,
     whoisPrivacy,
+    autoRenew,
   };
 
   let result;
   try {
-    result = await registerDomain(domain, contact, period, legalType, user.id, {
-      whoisPrivacy,
-    });
+    result = await registerDomain(
+      domain,
+      contact,
+      period,
+      legalType,
+      user.id,
+      user.email,
+      {
+        whoisPrivacy,
+        autoRenew,
+      },
+    );
   } catch (error) {
     return data(
       {
@@ -481,10 +492,33 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
         register .ca
       </p>
       <h1 className="mt-2 font-mono text-2xl">{domain}</h1>
-      <p className="mt-2 text-sm text-white/55">
-        Only .CA domains are supported right now.
-      </p>
-
+      <div className="mt-4 rounded border border-white/10 bg-white/[0.02] p-3 text-sm text-white/70">
+        <p className="font-mono text-[10px] tracking-[0.2em] text-white/45 uppercase">
+          .CA requirements
+        </p>
+        <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5">
+          <li>
+            Registrant must meet CIRA's Canadian presence requirements (e.g.
+            Canadian citizen, permanent resident, or Canadian corporation).
+          </li>
+          <li>
+            Legal type must match the actual registrant, or the registration may
+            be cancelled.
+          </li>
+          <li>For CA or US, include the 2-letter state/province code.</li>
+          <li>
+            Use a Canadian address and contact details for the registration.
+          </li>
+        </ul>
+        <a
+          className="mt-2 inline-block text-xs underline"
+          href="https://www.cira.ca/en/resources/documents/domains/canadian-presence-requirements-registrants/"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Read the full Canadian presence requirements policy
+        </a>
+      </div>
       <Form
         method="post"
         id="domain-registration-form"
@@ -599,141 +633,123 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
           <option value="LGR">LGR — Legal representative</option>
         </select>
 
-        <div className="rounded border border-white/10 bg-white/[0.02] p-3 text-sm text-white/70">
-          <p className="font-mono text-[10px] tracking-[0.2em] text-white/45 uppercase">
-            .CA requirements
-          </p>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5">
-            <li>Choose the correct legal type for the registrant.</li>
-            <li>For CA or US, include the 2-letter state/province code.</li>
-            <li>
-              Use a Canadian address and contact details for the registration.
-            </li>
-          </ul>
-        </div>
-
-        <div className="rounded border border-white/10 bg-white/[0.02] p-3">
-          <p className="font-mono text-[10px] tracking-[0.2em] text-white/45 uppercase">
-            payment
-          </p>
-          <div className="mt-3 flex flex-col gap-2">
+        <div className="mt-3 flex flex-col gap-2">
+          <input
+            name="cardHolderName"
+            placeholder="Cardholder name"
+            required
+            defaultValue={userFullName || userFirstName || undefined}
+            className={input}
+            aria-label="Cardholder name"
+          />
+          <label className="flex items-center gap-2 text-sm text-white/70">
             <input
-              name="cardHolderName"
-              placeholder="Cardholder name"
-              required
-              defaultValue={userFullName || userFirstName || undefined}
-              className={input}
-              aria-label="Cardholder name"
+              type="checkbox"
+              name="useRegistrationBillingAddress"
+              checked={useRegistrationBillingAddress}
+              onChange={(event) =>
+                setUseRegistrationBillingAddress(event.target.checked)
+              }
             />
-            <label className="flex items-center gap-2 text-sm text-white/70">
+            Use the registration address for billing
+          </label>
+          {useRegistrationBillingAddress ? (
+            <p className="text-xs text-white/45">
+              Billing address will use the registration address unless you turn
+              this off.
+            </p>
+          ) : (
+            <>
+              <div className="flex gap-2">
+                <input
+                  name="billingFirstName"
+                  placeholder="Billing first name"
+                  required
+                  className={`${input} min-w-0 flex-1`}
+                  aria-label="Billing first name"
+                />
+                <input
+                  name="billingLastName"
+                  placeholder="Billing last name"
+                  required
+                  className={`${input} min-w-0 flex-1`}
+                  aria-label="Billing last name"
+                />
+              </div>
               <input
-                type="checkbox"
-                name="useRegistrationBillingAddress"
-                checked={useRegistrationBillingAddress}
-                onChange={(event) =>
-                  setUseRegistrationBillingAddress(event.target.checked)
-                }
+                name="billingAddress1"
+                placeholder="Billing address line 1"
+                required
+                className={input}
+                aria-label="Billing address line 1"
               />
-              Use the registration address for billing
-            </label>
-            {useRegistrationBillingAddress ? (
-              <p className="text-xs text-white/45">
-                Billing address will use the registration address unless you
-                turn this off.
-              </p>
-            ) : (
-              <>
-                <div className="flex gap-2">
-                  <input
-                    name="billingFirstName"
-                    placeholder="Billing first name"
-                    required
-                    className={`${input} min-w-0 flex-1`}
-                    aria-label="Billing first name"
-                  />
-                  <input
-                    name="billingLastName"
-                    placeholder="Billing last name"
-                    required
-                    className={`${input} min-w-0 flex-1`}
-                    aria-label="Billing last name"
-                  />
-                </div>
+              <input
+                name="billingAddress2"
+                placeholder="Billing address line 2 (optional)"
+                className={input}
+                aria-label="Billing address line 2"
+              />
+              <div className="flex gap-2">
                 <input
-                  name="billingAddress1"
-                  placeholder="Billing address line 1"
+                  name="billingCity"
+                  placeholder="Billing city"
                   required
-                  className={input}
-                  aria-label="Billing address line 1"
+                  className={`${input} min-w-0 flex-1`}
+                  aria-label="Billing city"
                 />
                 <input
-                  name="billingAddress2"
-                  placeholder="Billing address line 2 (optional)"
-                  className={input}
-                  aria-label="Billing address line 2"
+                  name="billingState"
+                  placeholder="Billing state"
+                  className={`${input} w-28`}
+                  aria-label="Billing state"
                 />
-                <div className="flex gap-2">
-                  <input
-                    name="billingCity"
-                    placeholder="Billing city"
-                    required
-                    className={`${input} min-w-0 flex-1`}
-                    aria-label="Billing city"
-                  />
-                  <input
-                    name="billingState"
-                    placeholder="Billing state"
-                    className={`${input} w-28`}
-                    aria-label="Billing state"
-                  />
-                  <input
-                    name="billingPostalCode"
-                    placeholder="Billing postal code"
-                    required
-                    className={`${input} w-28`}
-                    aria-label="Billing postal code"
-                  />
-                </div>
                 <input
-                  name="billingCountry"
-                  placeholder="Billing country (CA)"
+                  name="billingPostalCode"
+                  placeholder="Billing postal code"
                   required
-                  maxLength={2}
-                  defaultValue="CA"
-                  className={input}
-                  aria-label="Billing country"
+                  className={`${input} w-28`}
+                  aria-label="Billing postal code"
                 />
-              </>
-            )}
+              </div>
+              <input
+                name="billingCountry"
+                placeholder="Billing country (CA)"
+                required
+                maxLength={2}
+                defaultValue="CA"
+                className={input}
+                aria-label="Billing country"
+              />
+            </>
+          )}
+          <input
+            name="cardNumber"
+            placeholder="Card number"
+            inputMode="numeric"
+            autoComplete="cc-number"
+            required
+            className={input}
+            aria-label="Card number"
+          />
+          <div className="flex gap-2">
             <input
-              name="cardNumber"
-              placeholder="Card number"
+              name="cardExpiry"
+              placeholder="MM/YY"
               inputMode="numeric"
-              autoComplete="cc-number"
+              autoComplete="cc-exp"
               required
-              className={input}
-              aria-label="Card number"
+              className={`${input} min-w-0 flex-1`}
+              aria-label="Card expiry"
             />
-            <div className="flex gap-2">
-              <input
-                name="cardExpiry"
-                placeholder="MM/YY"
-                inputMode="numeric"
-                autoComplete="cc-exp"
-                required
-                className={`${input} min-w-0 flex-1`}
-                aria-label="Card expiry"
-              />
-              <input
-                name="cardCvv"
-                placeholder="CVV"
-                inputMode="numeric"
-                autoComplete="cc-csc"
-                required
-                className={`${input} w-24`}
-                aria-label="Card security code"
-              />
-            </div>
+            <input
+              name="cardCvv"
+              placeholder="CVV"
+              inputMode="numeric"
+              autoComplete="cc-csc"
+              required
+              className={`${input} w-24`}
+              aria-label="Card security code"
+            />
           </div>
         </div>
 
@@ -753,6 +769,11 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
         <label className="flex items-center gap-2 text-sm text-white/70">
           <input type="checkbox" name="whoisPrivacy" defaultChecked />
           Enable WHOIS privacy
+        </label>
+
+        <label className="flex items-center gap-2 text-sm text-white/70">
+          <input type="checkbox" name="autoRenew" defaultChecked />
+          Auto-renew
         </label>
 
         {actionData && "error" in actionData && actionData.error ? (

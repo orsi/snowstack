@@ -5,8 +5,13 @@
  * (normalized contact, all contact roles, defaults) and hands it to the
  * registrar integration.
  */
-import { randomBytes, randomUUID } from "node:crypto";
-import { getDb, nowSeconds } from "../auth/db";
+import { randomUUID } from "node:crypto";
+import { getDb, nowSeconds } from "../db";
+import {
+  generateRegistrantPassword,
+  recordRegistrantProfile,
+  resolveRegistrantIdentity,
+} from "./registrant";
 import { registerDomain as openSrsRegisterDomain } from "../third-party/opensrs";
 
 export type RegistrantContact = {
@@ -26,23 +31,19 @@ export type RegistrantContact = {
 
 export type ContactType = "owner" | "admin" | "billing" | "tech";
 
+/**
+ * The contacts sent with a registration/transfer. The tech contact is not
+ * included: the registrar applies the reseller's default tech contact.
+ */
+export type RegistrantContacts = {
+  owner: RegistrantContact;
+  admin: RegistrantContact;
+  billing: RegistrantContact;
+};
+
 export type RegistrantAccount = {
   username: string;
   password: string;
-};
-
-export const TECHNICAL_CONTACT: RegistrantContact = {
-  firstName: "John",
-  lastName: "Smith",
-  orgName: undefined,
-  email: "john.smith@example.com",
-  phone: "+1.5550101010",
-  address1: "1 Example Street",
-  address2: undefined,
-  city: "Toronto",
-  state: "ON",
-  postalCode: "M5V 2T6",
-  country: "CA",
 };
 
 /**
@@ -55,7 +56,7 @@ export type DomainRegistration = {
   domain: string;
   periodYears: number;
   /** The registrant, applied to every contact role the app collects. */
-  contacts: Record<ContactType, RegistrantContact>;
+  contacts: RegistrantContacts;
   account: RegistrantAccount;
   /** CIRA legal type; required for .CA registrations. */
   legalType: string;
@@ -79,17 +80,18 @@ export async function registerDomain(
   periodYears: number,
   legalType: string,
   userId: string,
+  userEmail: string,
   options: { whoisPrivacy?: boolean; autoRenew?: boolean } = {},
 ): Promise<RegisterDomainResult> {
   const normalizedDomain = domain.trim().toLowerCase();
 
+  // Reuse the OpenSRS registrant profile recorded for this user when one
+  // exists; reg_domain links the new domain to it. The password is never
+  // stored, so a fresh one is generated for every registrar call.
+  const identity = resolveRegistrantIdentity(userId, userEmail);
   const account: RegistrantAccount = {
-    username: `u${randomBytes(6).toString("hex")}`.slice(0, 12),
-    password: randomBytes(9)
-      .toString("base64url")
-      .replaceAll("-", "x")
-      .replaceAll("_", "x")
-      .slice(0, 14),
+    username: identity.username,
+    password: generateRegistrantPassword(),
   };
 
   const result = await openSrsRegisterDomain(
@@ -99,13 +101,13 @@ export async function registerDomain(
       owner: contact,
       admin: contact,
       billing: contact,
-      tech: TECHNICAL_CONTACT,
     },
     account,
     legalType.trim(),
     {
       whoisPrivacy: options.whoisPrivacy ?? false,
       autoRenew: options.autoRenew ?? false,
+      regDomain: identity.regDomain,
     },
   );
 
@@ -114,6 +116,9 @@ export async function registerDomain(
     // behind a local bookkeeping failure.
     try {
       const now = nowSeconds();
+      if (!identity.hasProfile) {
+        recordRegistrantProfile(userId, userEmail, normalizedDomain);
+      }
       getDb()
         .prepare(
           `INSERT INTO domains (id, user_id, domain, order_id, registered_at, created_at)
