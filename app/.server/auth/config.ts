@@ -6,30 +6,27 @@
  * service only: token lifetimes, JWT issuer details, and the dev-only cookie/
  * email bypasses. No other service may put its configuration here.
  */
-import { randomBytes } from "node:crypto";
-
-let ephemeralSecret: string | undefined;
+/**
+ * Fixed development-only secret. Every dev process signs with the same key,
+ * so sessions survive dev-server restarts. It is deliberately fake and must
+ * never be used outside development.
+ */
+const DEVELOPMENT_JWT_SECRET = "dev-only-fake-jwt-secret";
 
 /**
  * Resolve the JWT secret lazily so builds/prerenders and non-auth pages do
- * not crash when auth credentials are not configured. Any token operation
- * without JWT_SECRET fails closed in production.
+ * not crash when auth credentials are not configured. Without JWT_SECRET,
+ * token operations fail closed everywhere except development.
  */
 export function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET;
   if (configured) return configured;
 
-  if (process.env.NODE_ENV === "production") {
-    throw new Error("JWT_SECRET must be set in production");
+  if (process.env.NODE_ENV !== "development") {
+    throw new Error("JWT_SECRET must be set unless NODE_ENV is development");
   }
 
-  if (!ephemeralSecret) {
-    ephemeralSecret = randomBytes(32).toString("hex");
-    console.warn(
-      "[auth] JWT_SECRET is not set; using an ephemeral development secret. Tokens will be invalid after restart.",
-    );
-  }
-  return ephemeralSecret;
+  return DEVELOPMENT_JWT_SECRET;
 }
 
 /**

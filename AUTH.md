@@ -68,7 +68,7 @@ Other services should call `POST /api/auth/introspect` with the browser's cookie
 ## Security notes
 
 - Passwords are bcrypt-hashed (cost 12) and must be at least 12 characters.
-- JWT secrets come from `JWT_SECRET`; auth-token operations fail closed in production when it is unset, so a production server must be started with one.
+- JWT secrets come from `JWT_SECRET`; auth-token operations fail closed unless `NODE_ENV` is `development`, so a production server must be started with one. Development falls back to a fixed fake secret so sessions survive dev-server restarts.
 - Access tokens live 15 minutes; refresh tokens live 30 days and rotate on refresh.
 - Password reset bumps the user's token version and revokes refresh tokens.
 - Reset responses do not reveal whether an email exists.
