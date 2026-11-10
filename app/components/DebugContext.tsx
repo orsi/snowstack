@@ -171,9 +171,14 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
     debugPaymentPresets.helcimApproved,
   );
   const [isOpen, setIsOpen] = useState(false);
-  const [debugRegisterDomain, setDebugRegisterDomain] = useState(
-    generateRandomDebugDomain,
+  const [debugRegisterDomain, setDebugRegisterDomain] = useState<string | null>(
+    null,
   );
+
+  useEffect(() => {
+    if (!isDev) return;
+    setDebugRegisterDomain(generateRandomDebugDomain());
+  }, [isDev]);
 
   const applyFieldValue = (
     form: HTMLFormElement,
@@ -310,7 +315,8 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
                 <button
                   type="button"
                   onClick={() => {
-                    const domain = debugRegisterDomain;
+                    const domain =
+                      debugRegisterDomain ?? generateRandomDebugDomain();
                     setDebugRegisterDomain(generateRandomDebugDomain());
                     const form = document.createElement("form");
                     form.method = "post";
@@ -339,7 +345,7 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
                   }}
                   className="w-full cursor-pointer rounded border border-white/10 bg-white/[0.02] px-3 py-2 text-left text-sm text-white/70 transition hover:border-white/20 hover:text-white"
                 >
-                  Login + register {debugRegisterDomain}
+                  Login + register {debugRegisterDomain ?? "a random domain"}
                 </button>
               </div>
             </div>
