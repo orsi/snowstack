@@ -275,7 +275,7 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
 
   return (
     <DebugContext.Provider value={value}>
-      <div className="relative">
+      <div className="relative flex min-h-screen flex-col">
         {children}
 
         <button

@@ -111,7 +111,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
     <DebugContextProvider>
       <Snowfall className="pointer-events-none absolute inset-0 block h-full w-full [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)]" />
 
-      <nav className="flex flex-wrap items-center gap-4 border-b border-white/10 px-4 py-2 text-sm">
+      <nav className="relative z-10 flex flex-wrap items-center gap-4 border-b border-white/10 bg-black px-4 py-2 text-sm">
         <div className="flex items-center gap-4">
           {/* Public routes */}
           <Link to="/" className="font-medium text-white">
@@ -161,8 +161,10 @@ export default function App({ loaderData }: Route.ComponentProps) {
           )}
         </div>
       </nav>
-      <Outlet />
-      <footer className="relative z-10 pt-4 pb-3">
+      <div className="relative z-10 flex flex-1 flex-col">
+        <Outlet />
+      </div>
+      <footer className="relative z-10 bg-black pt-4 pb-3">
         <div className="flex items-center gap-4 px-6 font-mono text-[9px] tracking-[0.2em] text-white/30 uppercase sm:px-10 sm:text-[10px]">
           <span className="sr-only">
             {user ? "Session active." : "Awaiting log in."}
@@ -240,7 +242,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <Meta />
         <Links />
       </head>
-      <body className="flex min-h-screen flex-col">
+      <body className="relative flex min-h-screen flex-col">
         {children}
         <ScrollRestoration />
         <Scripts />
