@@ -14,7 +14,7 @@
  */
 import { createHash } from "node:crypto";
 import { XMLParser } from "fast-xml-parser";
-import type { DomainInfo } from "../domain/get";
+import type { DomainSummary, DomainTypeList } from "../domain/get";
 import type { DomainLookupResult } from "../domain/lookup";
 import type { DomainModification, ModifyDomainResult } from "../domain/modify";
 import type {
@@ -245,17 +245,6 @@ function toOpenSrsContact(contact: RegistrantContact): Record<string, string> {
   };
 }
 
-function nameserverNames(value: unknown): string[] {
-  if (!Array.isArray(value)) return [];
-  const names: string[] = [];
-  for (const entry of value) {
-    if (entry === null || typeof entry !== "object") continue;
-    const name = (entry as { name?: unknown }).name;
-    if (typeof name === "string" && name) names.push(name);
-  }
-  return names;
-}
-
 export async function lookupDomain(
   domain: string,
 ): Promise<DomainLookupResult> {
@@ -353,35 +342,8 @@ export async function registerDomain(
   };
 }
 
-export async function getDomain(domain: string): Promise<DomainInfo> {
-  const [allInfoResult, statusResult, expireActionResult] = await Promise.all([
-    openSrsRequest("GET", "DOMAIN", {
-      domain,
-      type: "all_info",
-    }),
-    openSrsRequest("GET", "DOMAIN", {
-      domain,
-      type: "status",
-    }),
-    openSrsRequest("GET", "DOMAIN", {
-      domain,
-      type: "expire_action",
-    }),
-  ]);
-
-  const createdAtValue = allInfoResult.attributes.registry_createdate;
-  const expiresAtValue =
-    expireActionResult.attributes.expiredate ??
-    allInfoResult.attributes.registry_expiredate ??
-    allInfoResult.attributes.expiredate;
-  const updatedAtValue = allInfoResult.attributes.registry_updatedate;
-  const autoRenewValue =
-    expireActionResult.attributes.auto_renew ??
-    allInfoResult.attributes.auto_renew;
-  const letExpireValue =
-    expireActionResult.attributes.let_expire ??
-    allInfoResult.attributes.let_expire;
-  const lockStateValue = statusResult.attributes.lock_state;
+function domainSummary(details: Record<string, unknown>): DomainSummary {
+  const expiresAtValue = details.expiredate;
   const expiresAt =
     typeof expiresAtValue === "string"
       ? expiresAtValue.trim() || null
@@ -389,42 +351,26 @@ export async function getDomain(domain: string): Promise<DomainInfo> {
         ? null
         : String(expiresAtValue).trim() || null;
 
-  let status: string | null = null;
-  if (allInfoResult.isSuccess) {
-    status = "active";
-    if (expiresAt) {
-      const hasTime = expiresAt.includes(" ") || expiresAt.includes("T");
-      const expiresAtUtc = hasTime
-        ? expiresAt.replace(" ", "T") + "Z"
-        : expiresAt + "T23:59:59Z";
-      const expiresAtMs = Date.parse(expiresAtUtc);
-      if (!Number.isNaN(expiresAtMs) && expiresAtMs < Date.now()) {
-        status = "inactive";
-      }
+  let status = "active";
+  if (expiresAt) {
+    const hasTime = expiresAt.includes(" ") || expiresAt.includes("T");
+    const expiresAtUtc = hasTime
+      ? expiresAt.replace(" ", "T") + "Z"
+      : expiresAt + "T23:59:59Z";
+    const expiresAtMs = Date.parse(expiresAtUtc);
+    if (!Number.isNaN(expiresAtMs) && expiresAtMs < Date.now()) {
+      status = "inactive";
     }
   }
 
-  const result = {
-    isSuccess: allInfoResult.isSuccess,
-    responseCode: allInfoResult.responseCode,
-    responseText: allInfoResult.responseText,
+  const autoRenewValue = details.auto_renew;
+  const letExpireValue = details.let_expire;
+  const lockStateValue = details.lock_state;
+
+  return {
     status,
     // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
-    registeredAt:
-      typeof createdAtValue === "string"
-        ? createdAtValue.trim() || null
-        : createdAtValue == null
-          ? null
-          : String(createdAtValue).trim() || null,
-    // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
     expiresAt,
-    // Date string in "YYYY-MM-DD HH:MM:SS" UTC.
-    updatedAt:
-      typeof updatedAtValue === "string"
-        ? updatedAtValue.trim() || null
-        : updatedAtValue == null
-          ? null
-          : String(updatedAtValue).trim() || null,
     autoRenew:
       typeof autoRenewValue === "string"
         ? autoRenewValue === "1"
@@ -439,15 +385,39 @@ export async function getDomain(domain: string): Promise<DomainInfo> {
         : lockStateValue == null
           ? null
           : Boolean(lockStateValue),
-    nameservers: nameserverNames(allInfoResult.attributes.nameserver_list),
-    raw: {
-      ...allInfoResult.attributes,
-      ...statusResult.attributes,
-      ...expireActionResult.attributes,
-    },
   };
+}
 
-  return result;
+export async function getDomainTypeList(
+  domain: string,
+): Promise<DomainTypeList> {
+  // With reseller credentials, type=list only returns the domain passed here.
+  const reply = await openSrsRequest("GET", "DOMAIN", {
+    domain,
+    type: "list",
+  });
+  const summaries: Record<string, DomainSummary> = {};
+  if (reply.isSuccess && Array.isArray(reply.attributes.ext_results)) {
+    for (const entry of reply.attributes.ext_results) {
+      if (entry === null || typeof entry !== "object") continue;
+      for (const [name, details] of Object.entries(
+        entry as Record<string, unknown>,
+      )) {
+        if (details === null || typeof details !== "object") continue;
+        summaries[name.trim().toLowerCase()] = domainSummary(
+          details as Record<string, unknown>,
+        );
+      }
+    }
+  }
+
+  return {
+    isSuccess: reply.isSuccess,
+    responseCode: reply.responseCode,
+    responseText: reply.responseText,
+    domains: summaries,
+    raw: reply.attributes,
+  };
 }
 
 export type DomainAuthCodeResult = {

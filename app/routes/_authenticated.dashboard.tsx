@@ -22,8 +22,12 @@ import type { Route } from "./+types/_authenticated.dashboard";
 import type { AuthenticatedOutletContext } from "./_authenticated";
 import { getSessionUser, logout } from "../.server/auth/service";
 import { assertSameOrigin, clearSessionCookies } from "../.server/auth/http";
-import { getDomain, getDomainAuthCode } from "../.server/domain/get";
-import { listUserDomains } from "../.server/domain/list";
+import {
+  getDomain,
+  getDomainAuthCode,
+  getUserDomains,
+  userOwnsDomain,
+} from "../.server/domain/get";
 import { revokeDomain } from "../.server/domain/revoke";
 import {
   lockDomain,
@@ -31,28 +35,33 @@ import {
   unlockDomain,
 } from "../.server/domain/transfer";
 
+const DOMAINS_PAGE_SIZE = 5;
+
 export async function loader({ request }: Route.LoaderArgs) {
   const user = getSessionUser(request);
   if (!user) throw redirect("/login");
 
-  const domains = listUserDomains(user.id);
-  const trackedDomains = await Promise.all(
-    domains.map(async (row) => {
-      const info = await getDomain(row.domain, user.id);
+  const url = new URL(request.url);
+  const pageParam = url.searchParams.get("page");
+  const limitParam = url.searchParams.get("limit");
+  const page = pageParam ? Number(pageParam) : 0;
+  const limit = limitParam ? Number(limitParam) : DOMAINS_PAGE_SIZE;
 
-      return {
-        ...row,
-        lockState: info?.lockState ?? null,
-        status: info?.status ?? null,
-        autoRenew: info?.autoRenew ?? false,
-        letExpire: info?.letExpire ?? false,
-      };
-    }),
-  );
+  if (!Number.isInteger(page) || page < 0) {
+    throw new Response("Page must be a non-negative integer.", { status: 400 });
+  }
+  if (limit !== DOMAINS_PAGE_SIZE) {
+    throw new Response(`Limit must be ${DOMAINS_PAGE_SIZE}.`, { status: 400 });
+  }
+
+  const { domains, total } = await getUserDomains(user.id, page, limit);
 
   return {
     user,
-    domains: trackedDomains,
+    domains,
+    page,
+    limit,
+    total,
   };
 }
 
@@ -115,10 +124,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   if (intent === "revoke") {
     try {
-      const domains = listUserDomains(user.id);
-      const matchingDomain = domains.find((row) => row.domain === domain);
-
-      if (!matchingDomain) {
+      if (!userOwnsDomain(user.id, domain)) {
         return data({ error: "Not your domain." }, { status: 403 });
       }
 
@@ -219,9 +225,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   if (intent === "unlock" || intent === "lock") {
     try {
-      const domains = listUserDomains(user.id);
-      const matchingDomain = domains.find((row) => row.domain === domain);
-      if (!matchingDomain) {
+      if (!userOwnsDomain(user.id, domain)) {
         return data({ error: "Not your domain." }, { status: 403 });
       }
 
@@ -334,7 +338,24 @@ export default function Dashboard({
   actionData,
 }: Route.ComponentProps) {
   const { user } = useOutletContext<AuthenticatedOutletContext>();
-  const { domains } = loaderData;
+  const { domains, page, limit, total } = loaderData;
+  const totalPages = Math.max(1, Math.ceil(total / limit));
+  const hasPreviousPage = page > 0;
+  const hasNextPage = page + 1 < totalPages;
+  let emptyMessage = (
+    <p className="mt-4 text-white/55">No domains on this page.</p>
+  );
+  if (total === 0) {
+    emptyMessage = (
+      <p className="mt-4 text-white/55">
+        No domains yet.{" "}
+        <Link to="/domains/search" className="underline">
+          Search for one
+        </Link>
+        .
+      </p>
+    );
+  }
   const revalidator = useRevalidator();
   const [copiedDomain, setCopiedDomain] = useState<string | null>(null);
   const [authCodes, setAuthCodes] = useState<Record<string, string>>({});
@@ -520,24 +541,53 @@ export default function Dashboard({
           <p className="mt-4 text-sm text-white/70">{lockMessage}</p>
         ) : null}
 
+        {total > 0 ? (
+          <div className="mt-4 flex items-center justify-between text-sm text-white/60">
+            <span>
+              Page {page + 1} of {totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              {hasPreviousPage ? (
+                <Link
+                  to={`/dashboard?page=${page - 1}&limit=${limit}`}
+                  className="rounded border border-white/10 px-3 py-1.5 transition-colors hover:border-white/25 hover:text-white"
+                >
+                  Previous
+                </Link>
+              ) : (
+                <span className="cursor-not-allowed rounded border border-white/10 px-3 py-1.5 text-white/30">
+                  Previous
+                </span>
+              )}
+              {hasNextPage ? (
+                <Link
+                  to={`/dashboard?page=${page + 1}&limit=${limit}`}
+                  className="rounded border border-white/10 px-3 py-1.5 transition-colors hover:border-white/25 hover:text-white"
+                >
+                  Next
+                </Link>
+              ) : (
+                <span className="cursor-not-allowed rounded border border-white/10 px-3 py-1.5 text-white/30">
+                  Next
+                </span>
+              )}
+            </div>
+          </div>
+        ) : null}
+
         {domains.length === 0 ? (
-          <p className="mt-4 text-white/55">
-            No domains yet.{" "}
-            <Link to="/domains/search" className="underline">
-              Search for one
-            </Link>
-            .
-          </p>
+          emptyMessage
         ) : (
-          <div className="mt-4 overflow-x-auto rounded-lg border border-white/10">
-            <table className="w-full min-w-[720px] text-left text-sm">
+          <div className="mt-3 overflow-x-auto rounded-lg border border-white/10">
+            <table className="w-full table-fixed text-left text-sm">
               <thead className="bg-white/[0.02] text-white/55">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Domain</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Locked</th>
-                  <th className="px-3 py-2 font-medium">Auto-renew</th>
-                  <th className="px-3 py-2 font-medium">Expires</th>
+                  <th className="w-[15%] px-3 py-2 font-medium">Domain</th>
+                  <th className="w-[10%] px-3 py-2 font-medium">Status</th>
+                  <th className="w-[10%] px-3 py-2 font-medium">Locked</th>
+                  <th className="w-[10%] px-3 py-2 font-medium">Renews</th>
+                  <th className="w-[15%] px-3 py-2 font-medium">Registered</th>
+                  <th className="w-[15%] px-3 py-2 font-medium">Expires</th>
                   <th className="px-3 py-2 text-right font-medium">Actions</th>
                 </tr>
               </thead>
@@ -569,7 +619,9 @@ export default function Dashboard({
 
                   return (
                     <tr key={row.domain} className="border-t border-white/8">
-                      <td className="px-3 py-3 font-mono">{row.domain}</td>
+                      <td className="truncate px-3 py-3 font-mono">
+                        {row.domain}
+                      </td>
                       <td className="px-3 py-3 text-white/70">
                         {row.status ?? "—"}
                       </td>
@@ -654,6 +706,14 @@ export default function Dashboard({
                             />
                           </span>
                         </button>
+                      </td>
+                      <td
+                        className="px-3 py-3 text-white/70"
+                        title={new Date(row.registered_at * 1000).toISOString()}
+                      >
+                        {new Date(row.registered_at * 1000)
+                          .toISOString()
+                          .slice(0, 10)}
                       </td>
                       <td
                         className="px-3 py-3 text-white/70"
