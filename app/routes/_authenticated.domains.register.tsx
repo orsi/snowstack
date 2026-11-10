@@ -807,7 +807,7 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
         </label>
 
         {actionData && "error" in actionData && actionData.error ? (
-          <div role="alert" className="text-maroon-300 text-sm">
+          <div role="alert" className="text-sm text-red-300">
             <p>{actionData.error}</p>
             {"raw" in actionData && "sent" in actionData ? (
               <>
@@ -830,7 +830,7 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
 
         <button
           type="submit"
-          className="bg-maroon-600 hover:bg-maroon-500 cursor-pointer rounded px-3 py-2 text-sm text-white transition-colors"
+          className="bg-frost-600 hover:bg-frost-500 cursor-pointer rounded px-3 py-2 text-sm text-white transition-colors"
         >
           Register {domain}
         </button>

@@ -93,8 +93,8 @@ export default function Page() {
           </p>
         </section>
 
-        <div className="border-maroon-500/30 bg-maroon-500/5 rounded border p-5">
-          <p className="text-maroon-300 font-mono text-[10px] tracking-[0.22em] uppercase">
+        <div className="border-frost-500/30 bg-frost-500/5 rounded border p-5">
+          <p className="text-frost-300 font-mono text-[10px] tracking-[0.22em] uppercase">
             summary
           </p>
           <p className="mt-3">
@@ -115,7 +115,7 @@ export default function Page() {
         </Link>
         <Link
           to="/signup"
-          className="bg-maroon-600 hover:bg-maroon-500 rounded px-3 py-2 text-sm text-white transition-colors"
+          className="bg-frost-600 hover:bg-frost-500 rounded px-3 py-2 text-sm text-white transition-colors"
         >
           create account
         </Link>

@@ -57,7 +57,7 @@ Other services should call `POST /api/auth/introspect` with the browser's cookie
 
 - `/` — home; shows signed-out CTAs or a link to the dashboard
 - `/signup` — create account
-- `/login` — sign in
+- `/login` — log in
 - `/dashboard` — protected page; also lists the user's registered domains and supports session and domain actions (lock/unlock, transfer-in)
 - `/domains/search` — .CA domain availability search (registration links from results)
 - `/domains/register?domain=...` — registration form for an available .CA domain

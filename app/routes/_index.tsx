@@ -26,7 +26,7 @@ export function meta({}: Route.MetaArgs) {
     { title: "Home" },
     {
       name: "description",
-      content: "What is set up right now.",
+      content: "Snowstack — the internet stack in the frostbelt.",
     },
   ];
 }
@@ -35,120 +35,92 @@ export default function Page({ loaderData }: Route.ComponentProps) {
   const { user } = loaderData;
 
   return (
-    <main className="relative flex flex-1 flex-col overflow-hidden bg-black">
+    <main className="relative flex flex-1 flex-col overflow-hidden">
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(230,0,0,0.16),transparent_42%),linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:auto,44px_44px,44px_44px] select-none"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(121,175,228,0.18),transparent_42%),linear-gradient(rgba(255,255,255,0.025)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.025)_1px,transparent_1px)] bg-[size:auto,44px_44px,44px_44px] select-none"
       />
 
-      <section className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 py-10 sm:px-10">
-        <div className="w-full max-w-2xl">
-          <p className="font-mono text-[10px] tracking-[0.25em] text-white/35 uppercase">
-            set up
-          </p>
+      <section className="relative z-10 flex flex-1 items-center justify-center px-6 py-28 sm:px-10 sm:py-36 lg:py-48">
+        <div className="relative w-full max-w-xl">
+          <span
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[clamp(4rem,14vw,18rem)] font-semibold tracking-tighter whitespace-nowrap text-white/[0.03] select-none"
+          >
+            snowstack
+          </span>
 
-          <ol className="mt-4 border-t border-white/8">
-            {[
-              { index: "01", label: "signup", detail: "public registration" },
-              { index: "02", label: "login", detail: "email + password" },
-              {
-                index: "03",
-                label: "sessions",
-                detail: "jwt access + refresh cookies",
-              },
-              {
-                index: "04",
-                label: "token rotation",
-                detail: "refresh tokens rotate on use",
-              },
-              {
-                index: "05",
-                label: "sign out",
-                detail: "revokes tokens, clears cookies",
-              },
-              {
-                index: "06",
-                label: "password reset",
-                detail: "single-use, expiring tokens",
-              },
-              {
-                index: "07",
-                label: "introspection api",
-                detail: "session check for other services",
-              },
-              {
-                index: "08",
-                label: "protected dashboard",
-                detail: "pathless guard layout",
-              },
-              {
-                index: "09",
-                label: "sqlite storage",
-                detail: "./data/app.db, built-in driver",
-              },
-              {
-                index: "10",
-                label: "rate limiting",
-                detail: "in-memory, per ip + email",
-              },
-            ].map((item) => (
-              <li
-                key={item.index}
-                className="group flex items-baseline gap-4 border-b border-white/8 py-2.5 transition-colors hover:bg-white/[0.02] sm:gap-6"
-              >
-                <span className="text-maroon-400/80 w-6 shrink-0 font-mono text-[10px] tabular-nums">
-                  {item.index}
-                </span>
-                <span className="text-sm font-medium tracking-tight text-gray-50 transition-colors group-hover:text-white">
-                  {item.label}
-                </span>
-                <span className="ml-auto hidden text-right font-mono text-[10px] tracking-wide text-white/35 transition-colors group-hover:text-white/55 sm:block">
-                  {item.detail}
-                </span>
-              </li>
-            ))}
-          </ol>
+          <span
+            aria-hidden
+            className="border-frost-400/25 absolute -top-8 -left-4 h-8 w-8 border-t border-l sm:-top-10 sm:-left-8 sm:h-10 sm:w-10"
+          />
+          <span
+            aria-hidden
+            className="border-frost-400/25 absolute -top-8 -right-4 h-8 w-8 border-t border-r sm:-top-10 sm:-right-8 sm:h-10 sm:w-10"
+          />
+          <span
+            aria-hidden
+            className="border-frost-400/25 absolute -bottom-8 -left-4 h-8 w-8 border-b border-l sm:-bottom-10 sm:-left-8 sm:h-10 sm:w-10"
+          />
+          <span
+            aria-hidden
+            className="border-frost-400/25 absolute -right-4 -bottom-8 h-8 w-8 border-r border-b sm:-right-8 sm:-bottom-10 sm:h-10 sm:w-10"
+          />
 
-          {user ? (
-            <div className="mt-6 rounded-lg border border-white/10 bg-white/[0.03] p-4">
-              <p className="text-maroon-400 font-mono text-[10px] tracking-[0.2em] uppercase">
-                signed in as {user.name}
-              </p>
-              <p className="mt-3 leading-6 text-pretty text-white/70">
-                You already have a session, so there is nothing to sign up for.
-                Head to your dashboard to continue.
-              </p>
-              <Link
-                to="/dashboard"
-                className="bg-maroon-600 hover:bg-maroon-500 focus-visible:outline-maroon-400 mt-5 inline-block rounded-md px-4 py-2 font-mono text-xs text-white shadow-[0_0_30px_-10px_rgba(255,26,26,0.7)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                go to your dashboard →
-              </Link>
-            </div>
-          ) : (
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Link
-                to="/signup"
-                className="bg-maroon-600 hover:bg-maroon-500 focus-visible:outline-maroon-400 rounded-md px-4 py-2 font-mono text-xs text-white shadow-[0_0_30px_-10px_rgba(255,26,26,0.7)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                create account →
-              </Link>
-              <Link
-                to="/login"
-                className="focus-visible:outline-maroon-400 rounded-md border border-white/10 px-4 py-2 font-mono text-xs text-white/65 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2"
-              >
-                sign in
-              </Link>
-            </div>
-          )}
+          <div
+            aria-hidden
+            className="absolute inset-y-0 -left-16 hidden w-px bg-gradient-to-b from-transparent via-white/10 to-transparent lg:block"
+          >
+            <span className="absolute top-[20%] left-0 h-px w-2 bg-white/20" />
+            <span className="absolute top-1/2 left-0 h-px w-3 bg-white/25" />
+            <span className="absolute top-[80%] left-0 h-px w-2 bg-white/20" />
+          </div>
+          <div
+            aria-hidden
+            className="absolute inset-y-0 -right-16 hidden w-px bg-gradient-to-b from-transparent via-white/10 to-transparent lg:block"
+          >
+            <span className="absolute top-[20%] right-0 h-px w-2 bg-white/20" />
+            <span className="absolute top-1/2 right-0 h-px w-3 bg-white/25" />
+            <span className="absolute top-[80%] right-0 h-px w-2 bg-white/20" />
+          </div>
+
+          <div className="relative flex flex-col items-center text-center">
+            <h1 className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">
+              snow<span className="text-frost-400">stack</span>
+            </h1>
+            <p className="mt-5 w-full max-w-lg text-sm leading-7 text-white/45 sm:text-base">
+              The internet stack in the frostbelt — digital infrastructure built
+              north of the 49th parallel.
+            </p>
+
+            {user ? (
+              <div className="mt-10 flex justify-center">
+                <Link
+                  to="/dashboard"
+                  className="bg-frost-600 hover:bg-frost-500 focus-visible:outline-frost-400 rounded-md px-4 py-2 font-mono text-xs text-white shadow-[0_0_30px_-10px_rgba(121,175,228,0.55)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  go to your dashboard →
+                </Link>
+              </div>
+            ) : (
+              <div className="mt-10 flex flex-wrap justify-center gap-2">
+                <Link
+                  to="/signup"
+                  className="bg-frost-600 hover:bg-frost-500 focus-visible:outline-frost-400 rounded-md px-4 py-2 font-mono text-xs text-white shadow-[0_0_30px_-10px_rgba(121,175,228,0.55)] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  create account →
+                </Link>
+                <Link
+                  to="/login"
+                  className="focus-visible:outline-frost-400 rounded-md border border-white/10 px-4 py-2 font-mono text-xs text-white/65 transition-colors hover:border-white/25 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2"
+                >
+                  log in
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
       </section>
-
-      <footer className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-6 py-4 font-mono text-[9px] tracking-[0.2em] text-white/25 uppercase sm:px-10 sm:text-[10px]">
-        <span>{user ? "session active" : "in progress"}</span>
-        <span className="hidden sm:inline">account · session · reset</span>
-        <span>more to come</span>
-      </footer>
     </main>
   );
 }

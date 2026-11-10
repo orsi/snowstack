@@ -504,7 +504,7 @@ export default function Dashboard({
           <div className="flex items-center gap-3">
             <Link
               to="/domains/search"
-              className="text-maroon-300 hover:text-maroon-200 text-sm"
+              className="text-frost-300 hover:text-frost-200 text-sm"
             >
               Search for a domain
             </Link>
@@ -524,7 +524,7 @@ export default function Dashboard({
         </div>
 
         {fetcherError ? (
-          <p role="alert" className="text-maroon-300 mt-4 text-sm">
+          <p role="alert" className="mt-4 text-sm text-red-300">
             {fetcherError}
           </p>
         ) : null}
@@ -789,7 +789,7 @@ export default function Dashboard({
                               submitRowAction("revoke", row.domain)
                             }
                             disabled={actionDisabled}
-                            className="border-maroon-500/50 bg-maroon-500/10 text-maroon-200 hover:border-maroon-400 hover:text-maroon-100 flex h-8 w-8 cursor-pointer items-center justify-center rounded border transition-colors disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-white/35 disabled:hover:border-white/10 disabled:hover:text-white/35"
+                            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded border border-red-500/50 bg-red-500/10 text-red-200 transition-colors hover:border-red-400 hover:text-red-100 disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/5 disabled:text-white/35 disabled:hover:border-white/10 disabled:hover:text-white/35"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -813,7 +813,7 @@ export default function Dashboard({
         {actionData &&
         typeof actionData === "object" &&
         "error" in actionData ? (
-          <p role="alert" className="text-maroon-300 mt-4 text-sm">
+          <p role="alert" className="mt-4 text-sm text-red-300">
             {actionData.error}
           </p>
         ) : null}
@@ -845,7 +845,7 @@ export default function Dashboard({
           </div>
           <button
             type="submit"
-            className="border-maroon-500/50 bg-maroon-500/10 text-maroon-200 hover:border-maroon-400 hover:text-maroon-100 cursor-pointer rounded border px-4 py-2 text-sm transition-colors"
+            className="border-frost-500/50 bg-frost-500/10 text-frost-200 hover:border-frost-400 hover:text-frost-100 cursor-pointer rounded border px-4 py-2 text-sm transition-colors"
           >
             Request transfer
           </button>

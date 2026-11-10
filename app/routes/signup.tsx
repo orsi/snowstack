@@ -49,7 +49,9 @@ export async function action({ request }: Route.ActionArgs) {
 export default function Page({ actionData }: Route.ComponentProps) {
   const [searchParams] = useSearchParams();
   const returnTo = searchParams.get("returnTo") ?? "";
-  const returnToQuery = returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : "";
+  const returnToQuery = returnTo
+    ? `?returnTo=${encodeURIComponent(returnTo)}`
+    : "";
 
   return (
     <main className="m-auto w-full max-w-sm px-4 py-12">
@@ -59,7 +61,9 @@ export default function Page({ actionData }: Route.ComponentProps) {
       </p>
 
       <Form method="post" className="mt-6 flex flex-col gap-4">
-        {returnTo ? <input type="hidden" name="returnTo" value={returnTo} /> : null}
+        {returnTo ? (
+          <input type="hidden" name="returnTo" value={returnTo} />
+        ) : null}
         <div className="flex flex-col">
           <label className="text-sm" htmlFor="name">
             Name
@@ -122,21 +126,22 @@ export default function Page({ actionData }: Route.ComponentProps) {
         </div>
 
         {actionData?.error ? (
-          <p role="alert" className="text-maroon-300 text-sm">
+          <p role="alert" className="text-sm text-red-300">
             {actionData.error}
           </p>
         ) : null}
 
         <button
           type="submit"
-          className="bg-maroon-600 hover:bg-maroon-500 cursor-pointer rounded px-2 py-1.5 text-white transition-colors"
+          className="bg-frost-600 hover:bg-frost-500 cursor-pointer rounded px-2 py-1.5 text-white transition-colors"
         >
           Create account
         </button>
       </Form>
 
       <p className="mt-4 text-sm text-white/55">
-        Already have an account? <Link to={`/login${returnToQuery}`}>Sign in</Link>
+        Already have an account?{" "}
+        <Link to={`/login${returnToQuery}`}>Log in</Link>
       </p>
     </main>
   );

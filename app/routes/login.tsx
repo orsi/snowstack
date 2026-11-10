@@ -49,7 +49,7 @@ export default function Page({ actionData }: Route.ComponentProps) {
 
   return (
     <main className="m-auto w-full max-w-sm px-4 py-12">
-      <h1 className="text-2xl font-semibold">Sign in</h1>
+      <h1 className="text-2xl font-semibold">Log in</h1>
       <Form method="post" className="mt-6 flex flex-col gap-4">
         {returnTo ? (
           <input type="hidden" name="returnTo" value={returnTo} />
@@ -86,16 +86,16 @@ export default function Page({ actionData }: Route.ComponentProps) {
         </div>
 
         {actionData?.error ? (
-          <p role="alert" className="text-maroon-300 text-sm">
+          <p role="alert" className="text-sm text-red-300">
             {actionData.error}
           </p>
         ) : null}
 
         <button
           type="submit"
-          className="bg-maroon-600 hover:bg-maroon-500 cursor-pointer rounded px-2 py-1.5 text-white transition-colors"
+          className="bg-frost-600 hover:bg-frost-500 cursor-pointer rounded px-2 py-1.5 text-white transition-colors"
         >
-          Sign in
+          Log in
         </button>
       </Form>
 

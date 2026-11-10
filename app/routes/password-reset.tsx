@@ -63,7 +63,7 @@ export default function Page({ actionData }: Route.ComponentProps) {
         </div>
 
         {actionData && "error" in actionData ? (
-          <p role="alert" className="text-maroon-300 text-sm">
+          <p role="alert" className="text-sm text-red-300">
             {actionData.error}
           </p>
         ) : null}
@@ -84,14 +84,14 @@ export default function Page({ actionData }: Route.ComponentProps) {
 
         <button
           type="submit"
-          className="bg-maroon-600 hover:bg-maroon-500 cursor-pointer rounded px-2 py-1.5 text-white transition-colors"
+          className="bg-frost-600 hover:bg-frost-500 cursor-pointer rounded px-2 py-1.5 text-white transition-colors"
         >
           Send reset instructions
         </button>
       </Form>
 
       <p className="mt-4 text-sm text-white/55">
-        Remembered it? <Link to="/login">Back to sign in</Link>
+        Remembered it? <Link to="/login">Back to log in</Link>
       </p>
     </main>
   );

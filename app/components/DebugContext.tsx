@@ -352,7 +352,7 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
 
             <div>
               <p className="mb-2 text-xs tracking-[0.2em] text-white/45 uppercase">
-                Sign in as
+                Log in as
               </p>
               <div className="space-y-2">
                 {debugSignInAccounts.map((account) => (

@@ -59,9 +59,6 @@ export default function Page({ loaderData }: Route.ComponentProps) {
   return (
     <main className="m-auto w-full max-w-lg px-4 py-16">
       <h1 className="text-2xl font-semibold">Search a .CA domain</h1>
-      <p className="mt-2 text-sm text-white/55">
-        Only .CA domains are supported right now.
-      </p>
 
       <Form method="get" className="mt-6 flex gap-2">
         <div className="flex min-w-0 flex-1 items-center rounded border">
@@ -80,9 +77,6 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           Search
         </button>
       </Form>
-      <p className="mt-2 text-xs text-white/40">
-        .ca is assumed — type just the name.
-      </p>
 
       {error && <p className="mt-4 text-sm text-red-400">{error}</p>}
 
@@ -104,7 +98,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
           {result.available === true && (
             <Link
               to={`/domains/register?domain=${encodeURIComponent(result.domain)}`}
-              className="bg-maroon-600 hover:bg-maroon-500 mt-4 inline-block rounded-md px-4 py-2 font-mono text-xs text-white transition-colors"
+              className="bg-frost-600 hover:bg-frost-500 mt-4 inline-block rounded-md px-4 py-2 font-mono text-xs text-white transition-colors"
             >
               register {result.domain} →
             </Link>
