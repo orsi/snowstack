@@ -109,7 +109,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
 
   return (
     <DebugContextProvider>
-      <Snowfall className="pointer-events-none absolute inset-0 block h-full w-full [mask-image:linear-gradient(to_bottom,transparent,black_12%,black_88%,transparent)]" />
+      <Snowfall className="pointer-events-none fixed inset-0 block h-full w-full [mask-image:linear-gradient(to_bottom,transparent,black_12%)]" />
 
       <nav className="relative z-10 flex flex-wrap items-center gap-4 border-b border-white/10 bg-black px-4 py-2 text-sm">
         <div className="flex items-center gap-4">
@@ -164,7 +164,7 @@ export default function App({ loaderData }: Route.ComponentProps) {
       <div className="relative z-10 flex flex-1 flex-col">
         <Outlet />
       </div>
-      <footer className="relative z-10 bg-black pt-4 pb-3">
+      <footer className="relative z-10 pt-4 pb-12">
         <div className="flex items-center gap-4 px-6 font-mono text-[9px] tracking-[0.2em] text-white/30 uppercase sm:px-10 sm:text-[10px]">
           <span className="sr-only">
             {user ? "Session active." : "Awaiting log in."}

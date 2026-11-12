@@ -60,6 +60,55 @@ void main() {
 }
 `;
 
+const PILE_VERTEX_SHADER = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aCorner;
+
+out vec2 vUv;
+
+void main() {
+  vUv = aCorner * 0.5 + 0.5;
+  gl_Position = vec4(aCorner, 0.0, 1.0);
+}
+`;
+
+const PILE_FRAGMENT_SHADER = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+
+uniform vec2 uResolution;
+uniform float uTime;
+uniform float uAccumulation;
+
+out vec4 outColor;
+
+float snowEdge(float x) {
+  float edge = 8.0 + uAccumulation * 24.0;
+  edge += sin(x * 0.014 + uTime * 0.18) * 4.0;
+  edge += sin(x * 0.043 - uTime * 0.11 + 1.7) * 2.2;
+  edge += sin(x * 0.09 + uTime * 0.07 + 4.1) * 1.1;
+  edge += sin(x * 0.21 + uTime * 0.31) * 0.8;
+  return edge;
+}
+
+void main() {
+  float x = vUv.x * uResolution.x;
+  float y = vUv.y * uResolution.y;
+
+  float edge = snowEdge(x);
+  float inside = smoothstep(0.0, 2.5, edge - y);
+  if (inside <= 0.001) {
+    discard;
+  }
+
+  float depth = clamp(y / max(edge, 1.0), 0.0, 1.0);
+  float brightness = mix(1.0, 0.82, depth);
+  outColor = vec4(0.839, 0.918, 0.973, inside * 0.85 * brightness);
+}
+`;
+
 function compileShader(
   gl: WebGL2RenderingContext,
   type: number,
@@ -76,6 +125,44 @@ function compileShader(
   console.warn("[snowfall] Shader compile failed", gl.getShaderInfoLog(shader));
   gl.deleteShader(shader);
   return null;
+}
+
+function createProgram(
+  gl: WebGL2RenderingContext,
+  vertexSource: string,
+  fragmentSource: string,
+) {
+  const vertexShader = compileShader(gl, gl.VERTEX_SHADER, vertexSource);
+  const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource);
+  if (!vertexShader || !fragmentShader) {
+    if (vertexShader) gl.deleteShader(vertexShader);
+    if (fragmentShader) gl.deleteShader(fragmentShader);
+    return null;
+  }
+
+  const program = gl.createProgram();
+  if (!program) {
+    gl.deleteShader(vertexShader);
+    gl.deleteShader(fragmentShader);
+    return null;
+  }
+
+  gl.attachShader(program, vertexShader);
+  gl.attachShader(program, fragmentShader);
+  gl.linkProgram(program);
+  gl.deleteShader(vertexShader);
+  gl.deleteShader(fragmentShader);
+
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    console.warn(
+      "[snowfall] Program link failed",
+      gl.getProgramInfoLog(program),
+    );
+    gl.deleteProgram(program);
+    return null;
+  }
+
+  return program;
 }
 
 /**
@@ -97,28 +184,15 @@ export function Snowfall({ className }: { className?: string }) {
     });
     if (!gl) return;
 
-    const vertexShader = compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-    const fragmentShader = compileShader(
-      gl,
-      gl.FRAGMENT_SHADER,
-      FRAGMENT_SHADER,
-    );
-    if (!vertexShader || !fragmentShader) return;
-
-    const program = gl.createProgram();
+    const program = createProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
     if (!program) return;
 
-    gl.attachShader(program, vertexShader);
-    gl.attachShader(program, fragmentShader);
-    gl.linkProgram(program);
-    gl.deleteShader(vertexShader);
-    gl.deleteShader(fragmentShader);
-
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      console.warn(
-        "[snowfall] Program link failed",
-        gl.getProgramInfoLog(program),
-      );
+    const pileProgram = createProgram(
+      gl,
+      PILE_VERTEX_SHADER,
+      PILE_FRAGMENT_SHADER,
+    );
+    if (!pileProgram) {
       gl.deleteProgram(program);
       return;
     }
@@ -131,6 +205,7 @@ export function Snowfall({ className }: { className?: string }) {
       if (quadBuffer) gl.deleteBuffer(quadBuffer);
       if (seedBuffer) gl.deleteBuffer(seedBuffer);
       gl.deleteProgram(program);
+      gl.deleteProgram(pileProgram);
       return;
     }
 
@@ -168,6 +243,16 @@ export function Snowfall({ className }: { className?: string }) {
     const resolutionLocation = gl.getUniformLocation(program, "uResolution");
     const timeLocation = gl.getUniformLocation(program, "uTime");
 
+    const pileResolutionLocation = gl.getUniformLocation(
+      pileProgram,
+      "uResolution",
+    );
+    const pileTimeLocation = gl.getUniformLocation(pileProgram, "uTime");
+    const pileAccumulationLocation = gl.getUniformLocation(
+      pileProgram,
+      "uAccumulation",
+    );
+
     let width = 0;
     let height = 0;
     let flakeCount = 0;
@@ -175,10 +260,22 @@ export function Snowfall({ className }: { className?: string }) {
     let previous = 0;
     let elapsed = 0;
 
+    const pileAccumulation = (time: number) => {
+      if (reduceMotion) return 1;
+      return 0.45 + 0.55 * Math.min(1, time / 60);
+    };
+
     const render = (time: number) => {
       gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.useProgram(program);
       gl.uniform1f(timeLocation, time);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, flakeCount);
+
+      gl.useProgram(pileProgram);
+      gl.uniform1f(pileTimeLocation, time);
+      gl.uniform1f(pileAccumulationLocation, pileAccumulation(time));
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
 
     const animate = (now: number) => {
@@ -204,7 +301,11 @@ export function Snowfall({ className }: { className?: string }) {
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
+
+      gl.useProgram(program);
       gl.uniform2f(resolutionLocation, width, height);
+      gl.useProgram(pileProgram);
+      gl.uniform2f(pileResolutionLocation, width, height);
 
       flakeCount = Math.round(
         Math.min(MAX_FLAKES, Math.max(40, (width * height) / 8000)),
@@ -244,6 +345,7 @@ export function Snowfall({ className }: { className?: string }) {
       gl.deleteBuffer(seedBuffer);
       gl.deleteVertexArray(vao);
       gl.deleteProgram(program);
+      gl.deleteProgram(pileProgram);
     };
   }, []);
 
