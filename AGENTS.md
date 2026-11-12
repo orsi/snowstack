@@ -49,6 +49,6 @@
 ## Environment
 
 - `JWT_SECRET` is required outside development; in dev it falls back to a fixed fake secret so sessions survive dev-server restarts. An unset `JWT_SECRET` with `NODE_ENV` not set to `development` fails closed.
-- OpenSRS: `OPENSRS_RESELLER_USERNAME` + `OPENSRS_API_KEY`; anything other than `OPENSRS_ENV=live` (including unset) hits the test endpoint (`horizon.opensrs.net`).
+- OpenSRS: `OPENSRS_RESELLER_USERNAME` + `OPENSRS_API_KEY`; requests always go to the test endpoint (`horizon.opensrs.net`). There is no live-mode configuration.
 - Helcim payments default to sandbox (`HELCIM_ENV`); developer test cards are hardcoded in `app/.server/third-party/helcim.ts`.
 - `AUTH_ALLOW_INSECURE_COOKIES=true` is only for local production-build smoke tests over plain HTTP; never in real deployments (see `AUTH.md` for endpoint and security details).

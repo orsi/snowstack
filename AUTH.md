@@ -37,7 +37,7 @@ Local development uses the same path; no volume is required there.
 
 For local testing, `npm run db:seed` replaces all auth rows with 25 deterministic mock rows per table. It is destructive — there is no separate empty script; run `db:seed` to reset. The script refuses to run when common production environment markers are set; [`DEBUG_SEED.md`](./DEBUG_SEED.md) documents the mock users.
 If you run a production build over plain local HTTP for smoke tests, set `AUTH_ALLOW_INSECURE_COOKIES=true`, but never set it in real deployments.
-The domain registration and payment features additionally read `OPENSRS_*` (test endpoint unless `OPENSRS_ENV=live`) and `HELCIM_*` (sandbox by default) from the environment; see `.env.example`.
+The domain registration and payment features additionally read `OPENSRS_*` (test endpoint only) and `HELCIM_*` (sandbox by default) from the environment; see `.env.example`.
 
 ## HTTP endpoints
 
@@ -58,7 +58,7 @@ Other services should call `POST /api/auth/introspect` with the browser's cookie
 - `/` — home; shows signed-out CTAs or a link to the dashboard
 - `/signup` — create account
 - `/login` — log in
-- `/dashboard` — protected page; also lists the user's registered domains and supports session and domain actions (lock/unlock, transfer-in)
+- `/dashboard` — protected page; also lists the user's registered domains and supports session and domain actions (lock/unlock, auto-renew, auth codes, revoke)
 - `/domains/search` — .CA domain availability search (registration links from results)
 - `/domains/register?domain=...` — registration form for an available .CA domain
 - `/services` — static explainer page about the services behind the stack (payments etc.)

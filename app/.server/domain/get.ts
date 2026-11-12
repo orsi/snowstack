@@ -14,6 +14,8 @@ type UserDomainRow = {
   registered_at: number;
   /** Registrar date string in "YYYY-MM-DD HH:MM:SS" UTC, or null. */
   expires_at: string | null;
+  /** Unix seconds when this app revoked the domain, or null. */
+  revoked_at: number | null;
 };
 
 /** Per-domain details from the registrar's domain list. */
@@ -72,7 +74,7 @@ export async function getUserDomains(
   const db = getDb();
   const rows = db
     .prepare(
-      "SELECT domain, order_id, registered_at, expires_at FROM domains WHERE user_id = ? ORDER BY registered_at DESC LIMIT ? OFFSET ?",
+      "SELECT domain, order_id, registered_at, expires_at, revoked_at FROM domains WHERE user_id = ? ORDER BY registered_at DESC LIMIT ? OFFSET ?",
     )
     .all(userId, limit, page * limit) as UserDomainRow[];
   const totalRow = db
@@ -84,14 +86,26 @@ export async function getUserDomains(
   }
 
   const lists = await Promise.all(
-    rows.map((row) => openSrsGetDomainTypeList(row.domain)),
+    rows.map((row) =>
+      row.revoked_at === null ? openSrsGetDomainTypeList(row.domain) : null,
+    ),
   );
   const updateExpiry = db.prepare(
     "UPDATE domains SET expires_at = ? WHERE user_id = ? AND domain = ?",
   );
 
   const domains = rows.map((row, index) => {
-    const summary = lists[index].domains[row.domain];
+    if (row.revoked_at !== null) {
+      return {
+        ...row,
+        status: "revoked",
+        autoRenew: false,
+        letExpire: false,
+        lockState: null,
+      };
+    }
+
+    const summary = lists[index]?.domains[row.domain];
 
     if (!summary) {
       return {

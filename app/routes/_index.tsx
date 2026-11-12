@@ -88,10 +88,6 @@ export default function Page({ loaderData }: Route.ComponentProps) {
             <h1 className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">
               snow<span className="text-frost-400">stack</span>
             </h1>
-            <p className="mt-5 w-full max-w-lg text-sm leading-7 text-white/45 sm:text-base">
-              The internet stack in the frostbelt — digital infrastructure built
-              north of the 49th parallel.
-            </p>
 
             {user ? (
               <div className="mt-10 flex justify-center">

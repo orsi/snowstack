@@ -6,8 +6,8 @@
  * md5(md5(body + apiKey) + apiKey), sent as X-Signature alongside X-Username.
  *
  * Credentials come from the environment (OPENSRS_RESELLER_USERNAME,
- * OPENSRS_API_KEY). OPENSRS_ENV=live selects the production endpoint;
- * anything else (including unset) uses the test endpoint.
+ * OPENSRS_API_KEY). Requests always go to the OpenSRS test endpoint; this app
+ * is not wired to production and must never hit the live servers.
  *
  * This module owns all OpenSRS-specific request/response details. Routes call
  * the general functions in app/.server/domain, which call into this module.
@@ -26,12 +26,8 @@ import type {
 import type { RegisterDomainResult } from "../domain/register";
 import type { RenewDomainResult } from "../domain/renew";
 import type { RevokeDomainResult } from "../domain/revoke";
-import type { TransferDomainResult } from "../domain/transfer";
 
-const ENDPOINTS = {
-  test: "https://horizon.opensrs.net:55443",
-  live: "https://rr-n1-tor.opensrs.net:55443",
-} as const;
+const OPENSRS_TEST_ENDPOINT = "https://horizon.opensrs.net:55443";
 
 function credentials(): { username: string; apiKey: string } {
   const username = process.env.OPENSRS_RESELLER_USERNAME;
@@ -146,14 +142,6 @@ type OpenSrsReply = {
   attributes: Record<string, unknown>;
 };
 
-type TransferCommandResult = {
-  isSuccess: boolean;
-  responseCode: string;
-  responseText: string;
-  orderId?: string;
-  raw: Record<string, unknown>;
-};
-
 async function openSrsRequest(
   action: string,
   object: string,
@@ -162,18 +150,15 @@ async function openSrsRequest(
   const { username, apiKey } = credentials();
   const body = requestXml(action, object, attributes);
 
-  const response = await fetch(
-    process.env.OPENSRS_ENV === "live" ? ENDPOINTS.live : ENDPOINTS.test,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/xml",
-        "X-Username": username,
-        "X-Signature": signature(body, apiKey),
-      },
-      body,
+  const response = await fetch(OPENSRS_TEST_ENDPOINT, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/xml",
+      "X-Username": username,
+      "X-Signature": signature(body, apiKey),
     },
-  );
+    body,
+  });
 
   const text = await response.text();
   if (!response.ok) {
@@ -608,152 +593,6 @@ export async function modifyDomain(
     isSuccess: reply.isSuccess,
     responseCode: reply.responseCode,
     responseText: reply.responseText,
-    raw: reply.attributes,
-  };
-}
-
-export async function sendTransferAuthCode(
-  domain: string,
-): Promise<TransferCommandResult> {
-  const reply = await openSrsRequest("SEND_PASSWORD", "TRANSFER", {
-    domain_name: domain.trim().toLowerCase(),
-  });
-
-  return {
-    isSuccess: reply.isSuccess,
-    responseCode: reply.responseCode,
-    responseText: reply.responseText,
-    raw: reply.attributes,
-  };
-}
-
-export async function cancelTransfer(
-  options: { domain?: string; orderId?: string } = {},
-): Promise<TransferCommandResult> {
-  const { username } = credentials();
-  const attributes: Record<string, unknown> = { reseller: username };
-
-  if (options.orderId) {
-    attributes.order_id = options.orderId.trim();
-  } else if (options.domain) {
-    attributes.domain = options.domain.trim().toLowerCase();
-  } else {
-    throw new Error("A transfer domain or order id is required.");
-  }
-
-  const reply = await openSrsRequest("CANCEL_TRANSFER", "TRANSFER", attributes);
-  const orderIdValue = reply.attributes.order_id ?? reply.attributes.id;
-
-  return {
-    isSuccess: reply.isSuccess,
-    responseCode: reply.responseCode,
-    responseText: reply.responseText,
-    orderId:
-      typeof orderIdValue === "string"
-        ? orderIdValue.trim()
-        : orderIdValue == null
-          ? undefined
-          : String(orderIdValue).trim(),
-    raw: reply.attributes,
-  };
-}
-
-export async function processTransfer(
-  orderId: string,
-): Promise<TransferCommandResult> {
-  const { username } = credentials();
-  const reply = await openSrsRequest("PROCESS_TRANSFER", "TRANSFER", {
-    reseller: username,
-    order_id: orderId.trim(),
-  });
-
-  const orderIdValue = reply.attributes.order_id ?? reply.attributes.id;
-
-  return {
-    isSuccess: reply.isSuccess,
-    responseCode: reply.responseCode,
-    responseText: reply.responseText,
-    orderId:
-      typeof orderIdValue === "string"
-        ? orderIdValue.trim()
-        : orderIdValue == null
-          ? undefined
-          : String(orderIdValue).trim(),
-    raw: reply.attributes,
-  };
-}
-
-export async function getTransfersAway(
-  filters: Record<string, string | number | boolean> = {},
-): Promise<TransferCommandResult> {
-  const reply = await openSrsRequest("GET_TRANSFERS_AWAY", "DOMAIN", filters);
-
-  return {
-    isSuccess: reply.isSuccess,
-    responseCode: reply.responseCode,
-    responseText: reply.responseText,
-    raw: reply.attributes,
-  };
-}
-
-export async function transferDomain(
-  domain: string,
-  authCode: string,
-  contacts: RegistrantContacts,
-  account: RegistrantAccount,
-  options: {
-    whoisPrivacy?: boolean;
-    legalType?: string;
-    nameservers?: string[];
-    autoRenew?: boolean;
-    /** Existing profile domain to link the transferred domain to. */
-    regDomain?: string;
-  } = {},
-): Promise<TransferDomainResult> {
-  const attributes: Record<string, unknown> = {
-    auto_renew: options.autoRenew ? "1" : "0",
-    domain,
-    reg_type: "transfer",
-    reg_username: account.username,
-    reg_password: account.password,
-    auth_info: authCode,
-    // The registrar applies the reseller's default tech contact.
-    custom_tech_contact: "0",
-    handle: "process",
-    f_whois_privacy: options.whoisPrivacy ? "1" : "0",
-    contact_set: {
-      owner: toOpenSrsContact(contacts.owner),
-      admin: toOpenSrsContact(contacts.admin),
-      billing: toOpenSrsContact(contacts.billing),
-    },
-  };
-
-  if (options.legalType) attributes.legal_type = options.legalType.trim();
-  if (options.regDomain) attributes.reg_domain = options.regDomain;
-  if ((options.nameservers ?? []).length > 0) {
-    attributes.custom_transfer_nameservers = "1";
-    attributes.nameserver_list = (options.nameservers ?? []).map(
-      (name, index) => ({
-        name: name.trim().toLowerCase(),
-        sortorder: String(index + 1),
-      }),
-    );
-  }
-
-  const reply = await openSrsRequest("SW_REGISTER", "DOMAIN", attributes);
-  const transferIdValue = reply.attributes.id;
-
-  return {
-    isSuccess: reply.isSuccess,
-    responseCode: reply.responseCode,
-    responseText: reply.responseText,
-    orderId:
-      typeof transferIdValue === "string"
-        ? transferIdValue.trim()
-        : transferIdValue == null
-          ? ""
-          : String(transferIdValue).trim(),
-    account: reply.isSuccess ? account : undefined,
     raw: reply.attributes,
   };
 }

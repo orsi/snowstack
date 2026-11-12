@@ -32,7 +32,7 @@ export type RegistrantContact = {
 export type ContactType = "owner" | "admin" | "billing" | "tech";
 
 /**
- * The contacts sent with a registration/transfer. The tech contact is not
+ * The contacts sent with a registration. The tech contact is not
  * included: the registrar applies the reseller's default tech contact.
  */
 export type RegistrantContacts = {

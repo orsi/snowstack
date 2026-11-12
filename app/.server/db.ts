@@ -90,7 +90,9 @@ export const AUTH_SCHEMA = `
   -- Domains registered through this app, tied to the registering user.
   -- registered_at is unix seconds. expires_at is left as the registrar's
   -- date string and is filled in later via the registrar get-domain call
-  -- ("refresh" on the domains page).
+  -- ("refresh" on the domains page). revoked_at is set when the domain is
+  -- revoked, so the row stays visible and marked revoked after the registrar
+  -- deletes it.
   CREATE TABLE IF NOT EXISTS domains (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -98,6 +100,7 @@ export const AUTH_SCHEMA = `
     order_id TEXT,
     registered_at INTEGER NOT NULL,
     expires_at TEXT,
+    revoked_at INTEGER,
     created_at INTEGER NOT NULL
   );
 

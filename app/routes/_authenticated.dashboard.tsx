@@ -11,7 +11,6 @@ import { Check, Copy, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
   data,
-  Form,
   Link,
   redirect,
   useFetcher,
@@ -28,12 +27,8 @@ import {
   getUserDomains,
   userOwnsDomain,
 } from "../.server/domain/get";
+import { modifyDomain } from "../.server/domain/modify";
 import { revokeDomain } from "../.server/domain/revoke";
-import {
-  lockDomain,
-  transferDomain,
-  unlockDomain,
-} from "../.server/domain/transfer";
 
 const DOMAINS_PAGE_SIZE = 5;
 
@@ -90,253 +85,173 @@ export async function action({ request }: Route.ActionArgs) {
     return redirect("/", { headers });
   }
 
-  if (typeof rawDomain !== "string") {
+  if (typeof rawDomain !== "string" || !rawDomain.trim()) {
     return data({ error: "Unknown action." }, { status: 400 });
   }
 
   const domain = rawDomain.trim().toLowerCase();
-  if (!domain) {
-    return data({ error: "Unknown action." }, { status: 400 });
-  }
 
-  if (intent === "refresh") {
-    try {
-      const info = await getDomain(domain, user.id);
-      if (!info) {
-        return data({ error: "Not your domain." }, { status: 403 });
+  switch (intent) {
+    case "refresh": {
+      try {
+        const info = await getDomain(domain, user.id);
+        if (!info) {
+          return data({ error: "Not your domain." }, { status: 403 });
+        }
+        if (!info.isSuccess) {
+          return data(
+            {
+              error: `Registrar (code ${info.responseCode}): ${info.responseText}`,
+            },
+            { status: 502 },
+          );
+        }
+        return data({ refreshed: domain });
+      } catch (error) {
+        return data(
+          { error: error instanceof Error ? error.message : "Refresh failed." },
+          { status: 502 },
+        );
       }
-      if (!info.isSuccess) {
+    }
+    case "revoke": {
+      try {
+        if (!userOwnsDomain(user.id, domain)) {
+          return data({ error: "Not your domain." }, { status: 403 });
+        }
+
+        const result = await revokeDomain(domain, user.id, {
+          notes: `Requested from dashboard by ${user.email}`,
+        });
+
+        if (!result.isSuccess) {
+          return data(
+            {
+              error: `Revoke failed (code ${result.responseCode}): ${result.responseText}`,
+            },
+            { status: 502 },
+          );
+        }
+
+        return data({ revoked: domain, revokeResponse: result.responseText });
+      } catch (error) {
+        return data(
+          { error: error instanceof Error ? error.message : "Revoke failed." },
+          { status: 502 },
+        );
+      }
+    }
+    case "set-auto-renew": {
+      try {
+        const info = await getDomain(domain, user.id);
+        if (!info) {
+          return data({ error: "Not your domain." }, { status: 403 });
+        }
+        const rawValue = form.get("autoRenew");
+        const autoRenew = rawValue === "1" || rawValue === "true";
+        const result = await modifyDomain(
+          domain,
+          "auto-renew",
+          autoRenew,
+          info.letExpire,
+        );
+        if (!result.isSuccess) {
+          return data(
+            {
+              error: `Could not update auto-renew (code ${result.responseCode}): ${result.responseText}`,
+            },
+            { status: 502 },
+          );
+        }
+        return data({
+          autoRenewUpdated: domain,
+          autoRenew,
+          autoRenewResponse: result.responseText,
+        });
+      } catch (error) {
         return data(
           {
-            error: `Registrar (code ${info.responseCode}): ${info.responseText}`,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Could not update auto-renew.",
           },
           { status: 502 },
         );
       }
-      return data({ refreshed: domain });
-    } catch (error) {
-      return data(
-        { error: error instanceof Error ? error.message : "Refresh failed." },
-        { status: 502 },
-      );
     }
-  }
-
-  if (intent === "revoke") {
-    try {
-      if (!userOwnsDomain(user.id, domain)) {
-        return data({ error: "Not your domain." }, { status: 403 });
-      }
-
-      const result = await revokeDomain(domain, user.id, {
-        notes: `Requested from dashboard by ${user.email}`,
-      });
-
-      if (!result.isSuccess) {
+    case "get-auth-code": {
+      try {
+        const result = await getDomainAuthCode(domain, user.id);
+        if (!result) {
+          return data({ error: "Not your domain." }, { status: 403 });
+        }
+        if (!result.isSuccess) {
+          return data(
+            {
+              error: `Could not get auth code (code ${result.responseCode}): ${result.responseText}`,
+            },
+            { status: 502 },
+          );
+        }
+        if (!result.authCode) {
+          return data(
+            { error: "The registrar did not return an auth code." },
+            { status: 502 },
+          );
+        }
+        return data({ authCodeDomain: domain, authCode: result.authCode });
+      } catch (error) {
         return data(
           {
-            error: `Revoke failed (code ${result.responseCode}): ${result.responseText}`,
+            error:
+              error instanceof Error
+                ? error.message
+                : "Could not get auth code.",
           },
           { status: 502 },
         );
       }
-
-      return data({ revoked: domain, revokeResponse: result.responseText });
-    } catch (error) {
-      return data(
-        { error: error instanceof Error ? error.message : "Revoke failed." },
-        { status: 502 },
-      );
     }
-  }
+    case "unlock":
+    case "lock": {
+      try {
+        if (!userOwnsDomain(user.id, domain)) {
+          return data({ error: "Not your domain." }, { status: 403 });
+        }
 
-  if (intent === "set-auto-renew") {
-    try {
-      const info = await getDomain(domain, user.id);
-      if (!info) {
-        return data({ error: "Not your domain." }, { status: 403 });
-      }
-      const rawValue = form.get("autoRenew");
-      const autoRenew = rawValue === "1" || rawValue === "true";
-      const { modifyDomain } = await import("../.server/domain/modify");
-      const result = await modifyDomain(
-        domain,
-        "auto-renew",
-        autoRenew,
-        info.letExpire,
-      );
-      if (!result.isSuccess) {
+        const result = await modifyDomain(domain, "lock", intent === "lock");
+        if (!result.isSuccess) {
+          return data(
+            {
+              error: `${intent === "lock" ? "Lock" : "Unlock"} failed (code ${result.responseCode}): ${result.responseText}`,
+            },
+            { status: 502 },
+          );
+        }
+        return data({
+          [intent === "lock" ? "locked" : "unlocked"]: domain,
+          [intent === "lock" ? "lockResponse" : "unlockResponse"]:
+            result.responseText,
+        });
+      } catch (error) {
         return data(
           {
-            error: `Could not update auto-renew (code ${result.responseCode}): ${result.responseText}`,
+            error:
+              error instanceof Error
+                ? error.message
+                : `${intent === "lock" ? "Lock" : "Unlock"} failed.`,
           },
           { status: 502 },
         );
       }
-      return data({
-        autoRenewUpdated: domain,
-        autoRenew,
-        autoRenewResponse: result.responseText,
-      });
-    } catch (error) {
-      return data(
-        {
-          error:
-            error instanceof Error
-              ? error.message
-              : "Could not update auto-renew.",
-        },
-        { status: 502 },
-      );
     }
+    default:
+      return data({ error: "Unknown action." }, { status: 400 });
   }
-
-  if (intent === "get-auth-code") {
-    try {
-      const result = await getDomainAuthCode(domain, user.id);
-      if (!result) {
-        return data({ error: "Not your domain." }, { status: 403 });
-      }
-      if (!result.isSuccess) {
-        return data(
-          {
-            error: `Could not get auth code (code ${result.responseCode}): ${result.responseText}`,
-          },
-          { status: 502 },
-        );
-      }
-      if (!result.authCode) {
-        return data(
-          { error: "The registrar did not return an auth code." },
-          { status: 502 },
-        );
-      }
-      return data({ authCodeDomain: domain, authCode: result.authCode });
-    } catch (error) {
-      return data(
-        {
-          error:
-            error instanceof Error ? error.message : "Could not get auth code.",
-        },
-        { status: 502 },
-      );
-    }
-  }
-
-  if (intent === "unlock" || intent === "lock") {
-    try {
-      if (!userOwnsDomain(user.id, domain)) {
-        return data({ error: "Not your domain." }, { status: 403 });
-      }
-
-      const result =
-        intent === "lock"
-          ? await lockDomain(domain)
-          : await unlockDomain(domain);
-      if (!result.isSuccess) {
-        return data(
-          {
-            error: `${intent === "lock" ? "Lock" : "Unlock"} failed (code ${result.responseCode}): ${result.responseText}`,
-          },
-          { status: 502 },
-        );
-      }
-      return data({
-        [intent === "lock" ? "locked" : "unlocked"]: domain,
-        [intent === "lock" ? "lockResponse" : "unlockResponse"]:
-          result.responseText,
-      });
-    } catch (error) {
-      return data(
-        {
-          error:
-            error instanceof Error
-              ? error.message
-              : `${intent === "lock" ? "Lock" : "Unlock"} failed.`,
-        },
-        { status: 502 },
-      );
-    }
-  }
-
-  if (intent === "transfer-in") {
-    const rawAuthCode = form.get("auth_code");
-    if (typeof rawAuthCode !== "string") {
-      return data(
-        { error: "Authorization code is required." },
-        { status: 400 },
-      );
-    }
-
-    const authCode = rawAuthCode.trim();
-    if (!authCode) {
-      return data(
-        { error: "Authorization code is required." },
-        { status: 400 },
-      );
-    }
-
-    const [firstName, ...rest] = user.name.trim().split(/\s+/);
-    const lastName = rest.join(" ") || "User";
-
-    const contact = {
-      firstName: (firstName || "Registrant").toString().trim(),
-      lastName: lastName.toString().trim(),
-      orgName: undefined,
-      email: user.email.toString().trim(),
-      phone: "+1.5550101010".toString().trim(),
-      address1: "1 Example Street".toString().trim(),
-      address2: undefined,
-      city: "Toronto".toString().trim(),
-      state: "ON".toString().trim(),
-      postalCode: "M5V 2T6".toString().trim(),
-      country: "CA".toString().trim().toUpperCase(),
-    };
-    try {
-      const result = await transferDomain(
-        domain,
-        authCode,
-        contact,
-        user.id,
-        user.email,
-        {
-          whoisPrivacy: false,
-          autoRenew: false,
-        },
-      );
-
-      if (!result.isSuccess) {
-        return data(
-          {
-            error: `Transfer failed (code ${result.responseCode}): ${result.responseText}`,
-          },
-          { status: 502 },
-        );
-      }
-
-      return data({
-        transferRequested: domain,
-        transferResponse:
-          result.responseText || `Transfer request submitted for ${domain}.`,
-      });
-    } catch (error) {
-      return data(
-        {
-          error:
-            error instanceof Error ? error.message : "Transfer request failed.",
-        },
-        { status: 502 },
-      );
-    }
-  }
-
-  return data({ error: "Unknown action." }, { status: 400 });
 }
 
-export default function Dashboard({
-  loaderData,
-  actionData,
-}: Route.ComponentProps) {
+export default function Dashboard({ loaderData }: Route.ComponentProps) {
   const { user } = useOutletContext<AuthenticatedOutletContext>();
   const { domains, page, limit, total } = loaderData;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -595,6 +510,7 @@ export default function Dashboard({
                 {domains.map((row) => {
                   const isLocked = row.lockState === true;
                   const isUnlocked = row.lockState === false;
+                  const isRevoked = row.revoked_at !== null;
                   const revokePending =
                     revokeFetcher.state !== "idle" &&
                     revokeFetcher.formData?.get("domain") === row.domain;
@@ -609,6 +525,7 @@ export default function Dashboard({
                     autoRenewFetcher.formData?.get("domain") === row.domain;
                   const fetchedAuthCode = authCodes[row.domain] ?? null;
                   const actionDisabled =
+                    isRevoked ||
                     lockPending ||
                     refreshPending ||
                     revokePending ||
@@ -616,15 +533,16 @@ export default function Dashboard({
                     autoRenewPending;
                   const lockIntent = isLocked ? "unlock" : "lock";
                   const lockKnown = row.lockState !== null;
+                  const statusClassName = isRevoked
+                    ? "px-3 py-3 text-red-300/80"
+                    : "px-3 py-3 text-white/70";
 
                   return (
                     <tr key={row.domain} className="border-t border-white/8">
                       <td className="truncate px-3 py-3 font-mono">
                         {row.domain}
                       </td>
-                      <td className="px-3 py-3 text-white/70">
-                        {row.status ?? "—"}
-                      </td>
+                      <td className={statusClassName}>{row.status ?? "—"}</td>
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-2">
                           <button
@@ -802,54 +720,6 @@ export default function Dashboard({
             </table>
           </div>
         )}
-      </section>
-
-      <section className="mt-8 rounded-xl border border-white/10 bg-white/[0.03] p-5">
-        <h2 className="text-xl font-semibold">Transfer a domain in</h2>
-        <p className="mt-2 text-sm text-white/55">
-          Enter the domain and the authorization code from the current owner.
-        </p>
-
-        {actionData &&
-        typeof actionData === "object" &&
-        "error" in actionData ? (
-          <p role="alert" className="mt-4 text-sm text-red-300">
-            {actionData.error}
-          </p>
-        ) : null}
-
-        {actionData &&
-        typeof actionData === "object" &&
-        "transferRequested" in actionData ? (
-          <p className="mt-4 text-sm text-white/70">
-            {actionData.transferResponse ||
-              `Transfer request submitted for ${actionData.transferRequested}.`}
-          </p>
-        ) : null}
-
-        <Form method="post" className="mt-4 space-y-3">
-          <input type="hidden" name="intent" value="transfer-in" />
-          <div className="grid gap-3 md:grid-cols-[1.4fr_1fr]">
-            <input
-              type="text"
-              name="domain"
-              placeholder="example.ca"
-              className="rounded border border-white/10 bg-transparent px-3 py-2 text-sm outline-none"
-            />
-            <input
-              type="text"
-              name="auth_code"
-              placeholder="authorization code"
-              className="rounded border border-white/10 bg-transparent px-3 py-2 text-sm outline-none"
-            />
-          </div>
-          <button
-            type="submit"
-            className="border-frost-500/50 bg-frost-500/10 text-frost-200 hover:border-frost-400 hover:text-frost-100 cursor-pointer rounded border px-4 py-2 text-sm transition-colors"
-          >
-            Request transfer
-          </button>
-        </Form>
       </section>
     </main>
   );
