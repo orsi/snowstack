@@ -1,13 +1,104 @@
 /**
  * Public services explainer page.
  *
- * This page outlines the core services we rely on and why they matter as part
- * of a complete Canadian-run technology stack. Helcim is one example: a
- * Canadian payment provider that helps us keep card data and compliance scope
- * outside of our own application wherever possible.
+ * Lists the four categories of service the product depends on and the
+ * Canadian-owned companies we use for each one, with where they are based and
+ * how long they have been operating.
  */
-import { Link } from "react-router";
 import type { Route } from "./+types/services";
+
+type Company = {
+  name: string;
+  url: string;
+  detail: string;
+};
+
+type Category = {
+  title: string;
+  purpose: string;
+  companies: Company[];
+};
+
+const categories: Category[] = [
+  {
+    title: "Domain Registration",
+    purpose:
+      "Names, renewals, and DNS control, handled by Canadian registrars.",
+    companies: [
+      {
+        name: "rebel.com",
+        url: "https://www.rebel.com",
+        detail: "Ottawa, Ontario · nearly three decades",
+      },
+      {
+        name: "webnames.ca",
+        url: "https://www.webnames.ca",
+        detail: "Vancouver, British Columbia · since 2000",
+      },
+    ],
+  },
+  {
+    title: "Payment Processing",
+    purpose:
+      "Card processing that keeps card data and PCI scope out of our app.",
+    companies: [
+      {
+        name: "Helcim",
+        url: "https://www.helcim.com",
+        detail: "Calgary, Alberta · founded 2006",
+      },
+      {
+        name: "Paystone",
+        url: "https://www.paystone.com",
+        detail: "London, Ontario · founded 2009",
+      },
+      {
+        name: "Clearly Payments",
+        url: "https://www.clearlypayments.com",
+        detail: "Vancouver, British Columbia · founded 2018",
+      },
+    ],
+  },
+  {
+    title: "Email",
+    purpose:
+      "Transactional and commercial email, stored in Canada and built for CASL.",
+    companies: [
+      {
+        name: "Envoke",
+        url: "https://www.envoke.com",
+        detail: "Toronto, Ontario · founded 2007",
+      },
+      {
+        name: "HonkIO",
+        url: "https://honkio.ca",
+        detail: "Canada · data stored in Canada",
+      },
+      {
+        name: "Cakemail",
+        url: "https://www.cakemail.com",
+        detail: "Montréal, Québec · founded 2007",
+      },
+    ],
+  },
+  {
+    title: "Compute",
+    purpose:
+      "The app and database, running on Canadian-owned infrastructure in Canadian data centres.",
+    companies: [
+      {
+        name: "FFxF",
+        url: "https://ffxf.net",
+        detail: "Montréal, Québec · Canadian-owned",
+      },
+      {
+        name: "Canner",
+        url: "https://canner.ca",
+        detail: "Montréal, Québec · Canadian-owned",
+      },
+    ],
+  },
+];
 
 export function meta({}: Route.MetaArgs) {
   return [
@@ -15,7 +106,7 @@ export function meta({}: Route.MetaArgs) {
     {
       name: "description",
       content:
-        "Learn about the services that make up our Canadian technology stack and why we choose them.",
+        "The Canadian-owned companies we use for domain registration, payment processing, email, and compute.",
     },
   ];
 }
@@ -29,96 +120,39 @@ export default function Page() {
       <h1 className="mt-3 font-mono text-3xl sm:text-4xl">
         The services behind our Canadian stack
       </h1>
+      <p className="mt-4 text-sm leading-7 text-white/75">
+        Canadian-owned providers for the specialized and regulated parts of the
+        stack.
+      </p>
 
-      <div className="mt-8 space-y-7 text-sm leading-7 text-white/75">
-        <p>
-          A modern product is not just one app. It is a system: auth, domains,
-          billing, communication, storage, monitoring, and the services that
-          keep all of it secure and dependable.
-        </p>
+      <div className="mt-10 space-y-8 text-sm leading-7 text-white/75">
+        {categories.map((category) => (
+          <section key={category.title}>
+            <h2 className="font-mono text-lg text-white">{category.title}</h2>
+            <p className="mt-1">{category.purpose}</p>
 
-        <p>
-          The goal is to use best-fit services for the job instead of trying to
-          do everything ourselves. That makes the product easier to operate,
-          easier to scale, and easier to keep aligned with Canadian
-          requirements.
-        </p>
-
-        <section>
-          <h2 className="font-mono text-lg text-white">
-            Why we use external services
-          </h2>
-          <p className="mt-3">
-            Some parts of a stack are specialized, regulated, or operationally
-            sensitive. Payment processing is one example. Card data, compliance
-            scope, and trust all depend on how those systems are handled.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="font-mono text-lg text-white">Helcim</h2>
-          <p className="mt-3">
-            Helcim is a Canadian payment provider and a good fit for this model.
-            We use it to keep payment handling in a dedicated environment built
-            for card processing instead of making our own application the direct
-            place where card data is collected or stored.
-          </p>
-          <p className="mt-3">
-            That reduces our compliance burden, lowers technical risk, and keeps
-            our application more focused on the customer experience. It is one
-            of the services we rely on because it is a better fit than trying to
-            own every layer ourselves.
-          </p>
-        </section>
-
-        <section>
-          <h2 className="font-mono text-lg text-white">The broader idea</h2>
-          <ul className="mt-3 list-disc space-y-2 pl-5">
-            <li>use specialized tools for specialized work</li>
-            <li>keep sensitive data in the right hands</li>
-            <li>reduce compliance and operational burden</li>
-            <li>build a stack that can run cleanly and legally in Canada</li>
-          </ul>
-        </section>
-
-        <section>
-          <h2 className="font-mono text-lg text-white">
-            What this means for us
-          </h2>
-          <p className="mt-3">
-            Our stack is not just a frontend and a database. It is a set of
-            tools and providers that each do a job better than we would do it
-            in-house. That creates a complete Canadian-run foundation that is
-            easier to trust, easier to secure, and easier to scale.
-          </p>
-        </section>
-
-        <div className="border-frost-500/30 bg-frost-500/5 rounded border p-5">
-          <p className="text-frost-300 font-mono text-[10px] tracking-[0.22em] uppercase">
-            summary
-          </p>
-          <p className="mt-3">
-            We are intentionally choosing services that reduce risk and increase
-            focus. Helcim is one example of that philosophy: a Canadian provider
-            that helps us operate in a more secure, compliant, and operationally
-            sound way.
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-10 flex flex-wrap gap-3">
-        <Link
-          to="/"
-          className="rounded border border-white/10 px-3 py-2 text-sm text-white/70 transition-colors hover:border-white/20 hover:text-white"
-        >
-          ← home
-        </Link>
-        <Link
-          to="/signup"
-          className="bg-frost-600 hover:bg-frost-500 rounded px-3 py-2 text-sm text-white transition-colors"
-        >
-          create account
-        </Link>
+            <ul className="mt-3 border-t border-white/8">
+              {category.companies.map((company) => (
+                <li
+                  key={company.name}
+                  className="flex flex-wrap items-baseline justify-between gap-x-4 border-b border-white/8 py-2"
+                >
+                  <a
+                    href={company.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-mono text-sm text-white underline-offset-4 hover:underline"
+                  >
+                    {company.name}
+                  </a>
+                  <span className="text-xs text-white/45">
+                    {company.detail}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </main>
   );
