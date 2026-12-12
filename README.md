@@ -1,5 +1,7 @@
 # Snowstack
 
+![Snowstack](./snowstack.png)
+
 > [!WARNING]
 > This repository is an experiment in using AI as a learning tool for standard development practices and systems. It is not a production-ready authentication, DNS, registrar, or payment platform.
 
