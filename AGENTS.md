@@ -34,8 +34,8 @@
 ## Stack and layout
 
 - React Router v7 SSR app (no prerendering — `/` and pages read the session cookie at request time) with Tailwind v4 via Vite.
-- All server-only code lives under `app/.server/` (dotted directories are excluded from the client bundle): `db.ts` (shared SQLite schema/connection), `auth/` (sessions, tokens), `domain/` (domain-registration services), `payments/` (Helcim), `third-party/`.
-- `app/.server/third-party/` owns all vendor protocol details (OpenSRS XML/XCP, Helcim API). The services in `domain/` and `payments/` call it with neutral types; never leak vendor request/response shapes upward.
+- All server-only code lives under `app/.server/` (dotted directories are excluded from the client bundle): `db.ts` (shared SQLite schema/connection), `auth/` (sessions, tokens), `domain/` (domain-registration services), `payments/` (provider-neutral placeholders), `third-party/`.
+- `app/.server/third-party/` owns all vendor protocol details. The services in `domain/` and `payments/` call it with neutral types; never leak vendor request/response shapes upward.
 - SQLite via Node's built-in `node:sqlite`, fixed path `./data/app.db` (not configurable). The schema is one string, `AUTH_SCHEMA` in `app/.server/db.ts`, applied as `CREATE TABLE IF NOT EXISTS` on first `getDb()`. There is no migration tooling: new tables appear on next boot automatically, but adding a column to an existing table is not handled — recreate the DB or write a manual `ALTER` instead.
 
 ## Commands
@@ -50,5 +50,5 @@
 
 - `JWT_SECRET` is required outside development; in dev it falls back to a fixed fake secret so sessions survive dev-server restarts. An unset `JWT_SECRET` with `NODE_ENV` not set to `development` fails closed.
 - OpenSRS: `OPENSRS_RESELLER_USERNAME` + `OPENSRS_API_KEY`; requests always go to the test endpoint (`horizon.opensrs.net`). There is no live-mode configuration.
-- Helcim payments default to sandbox (`HELCIM_ENV`); developer test cards are hardcoded in `app/.server/third-party/helcim.ts`.
+- Payments are processed through the configured provider; see the provider documentation for environment setup details.
 - `AUTH_ALLOW_INSECURE_COOKIES=true` is only for local production-build smoke tests over plain HTTP; never in real deployments (see `AUTH.md` for endpoint and security details).

@@ -1,18 +1,36 @@
-# Self-Hosted Auth
+# Snowstack
 
-A minimal, self-contained authentication service for same-origin applications. Clone it, configure a JWT secret, and embed it as your app's auth layer.
+> [!WARNING]
+> This repository is an experiment in using AI as a learning tool for standard development practices and systems. It is not a production-ready authentication, DNS, registrar, or payment platform.
 
-## Features
+Snowstack explores two implementation areas:
 
-- Public registration with name, email, and password
-- Login, logout, and protected pages
+- **JWT authorization**: access and refresh tokens, secure cookies, revocation, password reset, and same-origin session handling.
+- **DNS and domain operations**: domain lookup and registration concepts through the OpenSRS test environment, with a local SQLite-backed learning data model.
+
+The project is intentionally small and inspectable. It is a place to study boundaries, data flow, security tradeoffs, and vendor integrations while developing with AI assistance.
+
+## What is implemented
+
+- Public registration, login, logout, and protected pages
 - Short-lived access JWTs and rotating refresh JWTs
 - HttpOnly cookies (`SameSite=Lax`; `Secure` in production)
-- Access-token revocation and refresh-token revocation
+- Access and refresh-token revocation
 - Single-use password reset tokens
-- Token introspection for other same-origin services
 - SQLite persistence via Node's built-in `node:sqlite`
-- Basic in-memory rate limiting
+- OpenSRS test-endpoint domain lookup and registration flows
+- A local-domain dashboard for basic domain operations
+
+## Experimental and unfinished areas
+
+The following areas are incomplete and must not be treated as production features:
+
+- **Email delivery**: password reset email delivery is not configured for production.
+- **Renewal UI**: renewal and domain pricing behavior needs additional implementation and user-facing validation.
+- **Environment configuration**: real registrar and mail credentials belong only in local environment variables or a secret manager.
+- **Payment processing**: a provider-neutral placeholder flow validates synthetic card fields but makes no payment request.
+
+Additional unfinished items are listed in [`TODO.md`](./TODO.md). Look for `EXPERIMENT WARNING` comments before changing or extending integration code.
 
 ## Quick start
 
@@ -23,41 +41,23 @@ cp .env.example .env
 npm run dev
 ```
 
-Open <http://localhost:5173> and create an account. See [`AUTH.md`](./AUTH.md) for endpoints, security behavior, and configuration.
+Open <http://localhost:5173> and create an account. See [`AUTH.md`](./AUTH.md) for auth endpoints and behavior.
 
 ## Development
 
 ```sh
-npm run dev         # dev server
+npm run dev         # development server
 npm run db:seed     # reset and reseed the local database (never production)
 npm run typecheck   # generated route types + TypeScript
 npm run build       # production build
 npm start           # serve the production build
 ```
 
-See [`DEBUG_SEED.md`](./DEBUG_SEED.md) for the mock users and reset tokens used by `npm run db:seed`.
+See [`DEBUG_SEED.md`](./DEBUG_SEED.md) for synthetic debug data. Never add real credentials or personal data to the seed files.
 
-## Deployment
+## Safety and repository policy
 
-Set `JWT_SECRET`, then build and run:
-
-```sh
-npm ci
-npm run build
-JWT_SECRET=... npm start
-```
-
-The SQLite database always lives at `./data/app.db`. That path is intentional: there is no `DB_PATH` to misconfigure, and local development works without volume setup.
-
-Container filesystems are ephemeral, so a container recreated during a deploy normally loses `/app/data`. If accounts and tokens must survive that, mount a volume:
-
-```sh
-docker volume create self-hosted-auth-data
-docker run \
-  -p 3000:3000 \
-  -e JWT_SECRET=... \
-  -v self-hosted-auth-data:/app/data \
-  your-image
-```
-
-Non-container deployments use the regular filesystem and need no volume. Or use the provided Dockerfile, which writes to `/app/data`; mount that directory as a volume in production.
+- Never commit `.env`, `.env.local`, database files, API keys, JWT secrets, or personal data.
+- The fixed JWT secret in development configuration is fake and must never be used outside development.
+- OpenSRS requests must remain on the test endpoint.
+- Revoke exposed credentials immediately and rotate local or deployed secrets if they are accidentally shared.

@@ -1,6 +1,6 @@
 # Auth service
 
-This repository contains a small, self-contained auth server for same-origin applications, now extended with .CA domain registration (via OpenSRS) and payment checkout (via Helcim). It is intended for projects hosted on one domain and reused as the bootstrapping auth layer for other services.
+This repository contains a small, self-contained auth server for same-origin applications, now extended with .CA domain registration (via OpenSRS). It is intended for projects hosted on one domain and reused as the bootstrapping auth layer for other services.
 
 ## What is included
 
@@ -37,7 +37,7 @@ Local development uses the same path; no volume is required there.
 
 For local testing, `npm run db:seed` replaces all auth rows with 25 deterministic mock rows per table. It is destructive — there is no separate empty script; run `db:seed` to reset. The script refuses to run when common production environment markers are set; [`DEBUG_SEED.md`](./DEBUG_SEED.md) documents the mock users.
 If you run a production build over plain local HTTP for smoke tests, set `AUTH_ALLOW_INSECURE_COOKIES=true`, but never set it in real deployments.
-The domain registration and payment features additionally read `OPENSRS_*` (test endpoint only) and `HELCIM_*` (sandbox by default) from the environment; see `.env.example`.
+The domain registration feature additionally reads `OPENSRS_*` (test endpoint only) from the environment; see `.env.example`.
 
 ## HTTP endpoints
 

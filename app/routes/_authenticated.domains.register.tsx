@@ -11,7 +11,6 @@
  * contact role to keep the form small. Nameservers use the registrar's
  * defaults.
  */
-import { useState } from "react";
 import { data, Form, Link, useSearchParams } from "react-router";
 import type { Route } from "./+types/_authenticated.domains.register";
 import { getSessionUser } from "../.server/auth/service";
@@ -142,143 +141,6 @@ export async function action({ request }: Route.ActionArgs) {
     );
   }
 
-  const cardHolderName = form.get("cardHolderName")?.toString().trim() ?? "";
-  const useRegistrationBillingAddress =
-    form.get("useRegistrationBillingAddress") === "on";
-  const paymentAddress = useRegistrationBillingAddress
-    ? {
-        firstName: contact.firstName,
-        lastName: contact.lastName,
-        address1: contact.address1,
-        address2: contact.address2,
-        city: contact.city,
-        state: contact.state,
-        postalCode: contact.postalCode,
-        country: contact.country,
-      }
-    : {
-        firstName: form.get("billingFirstName")?.toString().trim() ?? "",
-        lastName: form.get("billingLastName")?.toString().trim() ?? "",
-        address1: form.get("billingAddress1")?.toString().trim() ?? "",
-        address2: form.get("billingAddress2")?.toString().trim() || undefined,
-        city: form.get("billingCity")?.toString().trim() ?? "",
-        state: form.get("billingState")?.toString().trim() || undefined,
-        postalCode: form.get("billingPostalCode")?.toString().trim() ?? "",
-        country:
-          form.get("billingCountry")?.toString().trim().toUpperCase() ?? "",
-      };
-  const cardNumber =
-    form.get("cardNumber")?.toString().replace(/\s+/g, "") ?? "";
-  const cardExpiry = form.get("cardExpiry")?.toString().trim() ?? "";
-  const cardCvv = form.get("cardCvv")?.toString().trim() ?? "";
-
-  if (!cardHolderName) {
-    return data({ error: "Cardholder name is required." }, { status: 400 });
-  }
-
-  const billingMissing = [
-    ["billing first name", paymentAddress.firstName],
-    ["billing last name", paymentAddress.lastName],
-    ["billing address", paymentAddress.address1],
-    ["billing city", paymentAddress.city],
-    ["billing postal code", paymentAddress.postalCode],
-    ["billing country", paymentAddress.country],
-  ].filter(([, value]) => !value);
-
-  if (billingMissing.length > 0) {
-    return data(
-      {
-        error: `Missing billing fields: ${billingMissing.map(([label]) => label).join(", ")}.`,
-      },
-      { status: 400 },
-    );
-  }
-
-  if (paymentAddress.country === "CA" || paymentAddress.country === "US") {
-    if (!paymentAddress.state) {
-      return data(
-        {
-          error:
-            "Billing state/province is required when the payment address is in CA or US.",
-        },
-        { status: 400 },
-      );
-    }
-    if (paymentAddress.state.length !== 2) {
-      return data(
-        {
-          error:
-            "Use the two-letter billing state/province code when the payment address is in CA or US.",
-        },
-        { status: 400 },
-      );
-    }
-  }
-
-  const cardNumberDigits = [...cardNumber].every(
-    (character) => character >= "0" && character <= "9",
-  );
-  if (!cardNumberDigits || cardNumber.length < 12 || cardNumber.length > 19) {
-    return data(
-      { error: "Card number must contain 12 to 19 digits." },
-      { status: 400 },
-    );
-  }
-
-  const expiryLength = cardExpiry.length;
-  const expiryYearText = cardExpiry.slice(3);
-  if (
-    (expiryLength !== 5 && expiryLength !== 7) ||
-    cardExpiry[2] !== "/" ||
-    ![...cardExpiry.slice(0, 2)].every(
-      (character) => character >= "0" && character <= "9",
-    ) ||
-    (expiryYearText.length !== 2 && expiryYearText.length !== 4) ||
-    ![...expiryYearText].every(
-      (character) => character >= "0" && character <= "9",
-    )
-  ) {
-    return data(
-      { error: "Card expiry must use MM/YY or MM/YYYY format." },
-      { status: 400 },
-    );
-  }
-
-  const expiryMonth = Number.parseInt(cardExpiry.slice(0, 2), 10);
-  const expiryYear = Number.parseInt(expiryYearText, 10);
-  const currentYear = new Date().getFullYear();
-  const currentMonth = new Date().getMonth() + 1;
-  const normalizedExpiryYear =
-    expiryYear < 100 ? 2000 + expiryYear : expiryYear;
-
-  if (expiryMonth < 1 || expiryMonth > 12) {
-    return data(
-      { error: "Card expiry month must be between 01 and 12." },
-      { status: 400 },
-    );
-  }
-
-  if (normalizedExpiryYear < currentYear) {
-    return data({ error: "Card expiry year is invalid." }, { status: 400 });
-  }
-
-  if (normalizedExpiryYear === currentYear && expiryMonth < currentMonth) {
-    return data(
-      { error: "Card expiry date must be in the future." },
-      { status: 400 },
-    );
-  }
-
-  const cardCvvDigits = [...cardCvv].every(
-    (character) => character >= "0" && character <= "9",
-  );
-  if (!cardCvvDigits || (cardCvv.length !== 3 && cardCvv.length !== 4)) {
-    return data(
-      { error: "Card security code must be 3 or 4 digits." },
-      { status: 400 },
-    );
-  }
-
   const whoisPrivacy = form.get("whoisPrivacy") === "on";
   const autoRenew = form.get("autoRenew") === "on";
   const lockDomain = form.get("lockDomain") === "on";
@@ -290,6 +152,68 @@ export async function action({ request }: Route.ActionArgs) {
       { status: 401 },
     );
   }
+
+  const cardHolderName = form.get("cardHolderName")?.toString().trim() ?? "";
+  const cardNumber =
+    form.get("cardNumber")?.toString().replace(/\s+/g, "") ?? "";
+  const expiryMonthText = form.get("expiryMonth")?.toString().trim() ?? "";
+  const expiryYearText = form.get("expiryYear")?.toString().trim() ?? "";
+  const cardCvv = form.get("cardCvv")?.toString().trim() ?? "";
+
+  if (!cardHolderName) {
+    return data(
+      { error: "Cardholder name is required for the placeholder payment." },
+      { status: 400 },
+    );
+  }
+
+  const cardNumberDigits = [...cardNumber].every(
+    (character) => character >= "0" && character <= "9",
+  );
+  if (!cardNumberDigits || cardNumber.length < 12 || cardNumber.length > 19) {
+    return data(
+      { error: "Placeholder card number must contain 12 to 19 digits." },
+      { status: 400 },
+    );
+  }
+
+  const expiryMonth = Number.parseInt(expiryMonthText, 10);
+  const expiryYearValue = Number.parseInt(expiryYearText, 10);
+  if (
+    !Number.isInteger(expiryMonth) ||
+    expiryMonth < 1 ||
+    expiryMonth > 12 ||
+    !Number.isInteger(expiryYearValue)
+  ) {
+    return data(
+      { error: "Placeholder card expiry is invalid." },
+      { status: 400 },
+    );
+  }
+
+  const normalizedExpiryYear =
+    expiryYearValue < 100 ? 2000 + expiryYearValue : expiryYearValue;
+
+  const cardCvvDigits = [...cardCvv].every(
+    (character) => character >= "0" && character <= "9",
+  );
+  if (!cardCvvDigits || (cardCvv.length !== 3 && cardCvv.length !== 4)) {
+    return data(
+      { error: "Placeholder card security code must be 3 or 4 digits." },
+      { status: 400 },
+    );
+  }
+
+  const paymentAddress = {
+    firstName: form.get("firstName")?.toString()?.trim() ?? "",
+    lastName: form.get("lastName")?.toString()?.trim() ?? "",
+    address1: form.get("address1")?.toString()?.trim() ?? "",
+    address2: form.get("address2")?.toString()?.trim() || undefined,
+    city: form.get("city")?.toString()?.trim() ?? "",
+    state: state || undefined,
+    postalCode: form.get("postalCode")?.toString()?.trim() ?? "",
+    country,
+  };
 
   const payment = await processCheckout(
     1499 * period,
@@ -322,7 +246,8 @@ export async function action({ request }: Route.ActionArgs) {
   if (!payment.isSuccess) {
     return data(
       {
-        error: "Payment failed before the domain could be registered.",
+        error:
+          "Placeholder payment failed before the domain could be registered.",
         raw: JSON.stringify(payment, null, 2),
       },
       { status: 402 },
@@ -394,8 +319,6 @@ export async function action({ request }: Route.ActionArgs) {
     registrarSuccess: result.isSuccess,
     responseCode: result.responseCode,
     account: result.account,
-    paymentId: payment.transactionId,
-    paymentStatus: payment.responseCode,
   });
 }
 
@@ -406,9 +329,6 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
   const userFirstName = user?.firstName ?? "";
   const userLastName = user?.lastName ?? "";
   const userEmail = user?.email ?? "";
-  const userFullName = user?.fullName ?? "";
-  const [useRegistrationBillingAddress, setUseRegistrationBillingAddress] =
-    useState<boolean>(true);
 
   if (actionData && "success" in actionData && actionData.success) {
     return (
@@ -435,18 +355,6 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
             <dt className="text-white/45">Order ID</dt>
             <dd className="font-mono">{actionData.orderId || "—"}</dd>
           </div>
-          {actionData.paymentId ? (
-            <div className="mt-2 flex justify-between gap-4">
-              <dt className="text-white/45">Payment ID</dt>
-              <dd className="font-mono">{actionData.paymentId}</dd>
-            </div>
-          ) : null}
-          {actionData.paymentStatus ? (
-            <div className="mt-2 flex justify-between gap-4">
-              <dt className="text-white/45">Payment status</dt>
-              <dd className="font-mono">{actionData.paymentStatus}</dd>
-            </div>
-          ) : null}
           {actionData.account ? (
             <>
               <div className="mt-2 flex justify-between gap-4">
@@ -658,126 +566,6 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
           <option value="TRS">TRS — Trust</option>
         </select>
 
-        <div className="mt-3 flex flex-col gap-2">
-          <input
-            name="cardHolderName"
-            placeholder="Cardholder name"
-            required
-            defaultValue={userFullName || userFirstName || undefined}
-            className={input}
-            aria-label="Cardholder name"
-          />
-          <label className="flex items-center gap-2 text-sm text-white/70">
-            <input
-              type="checkbox"
-              name="useRegistrationBillingAddress"
-              checked={useRegistrationBillingAddress}
-              onChange={(event) =>
-                setUseRegistrationBillingAddress(event.target.checked)
-              }
-            />
-            Use the registration address for billing
-          </label>
-          {useRegistrationBillingAddress ? (
-            <p className="text-xs text-white/45">
-              Billing address will use the registration address unless you turn
-              this off.
-            </p>
-          ) : (
-            <>
-              <div className="flex gap-2">
-                <input
-                  name="billingFirstName"
-                  placeholder="Billing first name"
-                  required
-                  className={`${input} min-w-0 flex-1`}
-                  aria-label="Billing first name"
-                />
-                <input
-                  name="billingLastName"
-                  placeholder="Billing last name"
-                  required
-                  className={`${input} min-w-0 flex-1`}
-                  aria-label="Billing last name"
-                />
-              </div>
-              <input
-                name="billingAddress1"
-                placeholder="Billing address line 1"
-                required
-                className={input}
-                aria-label="Billing address line 1"
-              />
-              <input
-                name="billingAddress2"
-                placeholder="Billing address line 2 (optional)"
-                className={input}
-                aria-label="Billing address line 2"
-              />
-              <div className="flex gap-2">
-                <input
-                  name="billingCity"
-                  placeholder="Billing city"
-                  required
-                  className={`${input} min-w-0 flex-1`}
-                  aria-label="Billing city"
-                />
-                <input
-                  name="billingState"
-                  placeholder="Billing state"
-                  className={`${input} w-28`}
-                  aria-label="Billing state"
-                />
-                <input
-                  name="billingPostalCode"
-                  placeholder="Billing postal code"
-                  required
-                  className={`${input} w-28`}
-                  aria-label="Billing postal code"
-                />
-              </div>
-              <input
-                name="billingCountry"
-                placeholder="Billing country (CA)"
-                required
-                maxLength={2}
-                defaultValue="CA"
-                className={input}
-                aria-label="Billing country"
-              />
-            </>
-          )}
-          <input
-            name="cardNumber"
-            placeholder="Card number"
-            inputMode="numeric"
-            autoComplete="cc-number"
-            required
-            className={input}
-            aria-label="Card number"
-          />
-          <div className="flex gap-2">
-            <input
-              name="cardExpiry"
-              placeholder="MM/YY"
-              inputMode="numeric"
-              autoComplete="cc-exp"
-              required
-              className={`${input} min-w-0 flex-1`}
-              aria-label="Card expiry"
-            />
-            <input
-              name="cardCvv"
-              placeholder="CVV"
-              inputMode="numeric"
-              autoComplete="cc-csc"
-              required
-              className={`${input} w-24`}
-              aria-label="Card security code"
-            />
-          </div>
-        </div>
-
         <div className="flex items-center gap-3">
           <label className={label} htmlFor="period">
             Period
@@ -789,6 +577,46 @@ export default function Page({ actionData, loaderData }: Route.ComponentProps) {
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            name="cardHolderName"
+            placeholder="Cardholder name"
+            required
+            className={`${input} min-w-0 flex-1`}
+            aria-label="Cardholder name"
+          />
+          <input
+            name="cardNumber"
+            placeholder="Card number"
+            required
+            className={`${input} min-w-0 flex-1`}
+            aria-label="Card number"
+          />
+        </div>
+        <div className="flex gap-2">
+          <input
+            name="expiryMonth"
+            placeholder="MM"
+            required
+            className={`${input} w-16`}
+            aria-label="Expiry month"
+          />
+          <input
+            name="expiryYear"
+            placeholder="YY"
+            required
+            className={`${input} w-16`}
+            aria-label="Expiry year"
+          />
+          <input
+            name="cardCvv"
+            placeholder="CVV"
+            required
+            className={`${input} w-16`}
+            aria-label="Card security code"
+          />
         </div>
 
         <label className="flex items-center gap-2 text-sm text-white/70">

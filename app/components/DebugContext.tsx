@@ -13,7 +13,7 @@ export const debugRegistrationPresets = {
     firstName: "Debug",
     lastName: "User",
     orgName: "Debug Labs",
-    email: "jonathon.orsi@gmail.com",
+    email: "debug@example.com",
     phone: "4165550123",
     address1: "123 Example Street",
     address2: "Suite 5",
@@ -23,7 +23,6 @@ export const debugRegistrationPresets = {
     country: "CA",
     legalType: "CCT",
     period: "1",
-    useRegistrationBillingAddress: true,
   },
   alternate: {
     firstName: "Canada",
@@ -39,7 +38,6 @@ export const debugRegistrationPresets = {
     country: "CA",
     legalType: "RES",
     period: "2",
-    useRegistrationBillingAddress: true,
   },
   corp: {
     firstName: "Nadia",
@@ -55,7 +53,6 @@ export const debugRegistrationPresets = {
     country: "CA",
     legalType: "CCO",
     period: "3",
-    useRegistrationBillingAddress: true,
   },
   nonprofit: {
     firstName: "Priya",
@@ -71,64 +68,36 @@ export const debugRegistrationPresets = {
     country: "CA",
     legalType: "ASS",
     period: "2",
-    useRegistrationBillingAddress: true,
-  },
-} as const;
-
-export const debugPaymentPresets = {
-  helcimApproved: {
-    cardHolderName: "Debug User",
-    cardNumber: "4124939999999990",
-    cardExpiry: "01/28",
-    cardCvv: "100",
-  },
-  helcimDecline: {
-    cardHolderName: "Debug Decline",
-    cardNumber: "4124939999999990",
-    cardExpiry: "01/28",
-    cardCvv: "200",
-  },
-  amexApproved: {
-    cardHolderName: "Debug Amex",
-    cardNumber: "374245001751006",
-    cardExpiry: "01/28",
-    cardCvv: "1000",
   },
 } as const;
 
 export const debugSignInAccounts = [
   {
     label: "Debug user 01",
-    email: "jonathon.orsi+debug_01@gmail.com",
+    email: "debug-user-01@example.com",
     password: "Debug-Pass-01!",
   },
   {
     label: "Debug user 02",
-    email: "jonathon.orsi+debug_02@gmail.com",
+    email: "debug-user-02@example.com",
     password: "Debug-Pass-02!",
   },
   {
     label: "Debug user 07",
-    email: "jonathon.orsi+debug_07@gmail.com",
+    email: "debug-user-07@example.com",
     password: "Debug-Pass-07!",
   },
 ] as const;
 
 export type DebugRegistrationPreset =
   (typeof debugRegistrationPresets)[keyof typeof debugRegistrationPresets];
-export type DebugPaymentPreset =
-  (typeof debugPaymentPresets)[keyof typeof debugPaymentPresets];
 
 export type DebugContextValue = {
   enabled: boolean;
   registrationPreset: DebugRegistrationPreset;
-  paymentPreset: DebugPaymentPreset;
   registrationPresets: typeof debugRegistrationPresets;
-  paymentPresets: typeof debugPaymentPresets;
   setRegistrationPreset: (preset: DebugRegistrationPreset) => void;
-  setPaymentPreset: (preset: DebugPaymentPreset) => void;
   applyRegistrationPreset: (preset: DebugRegistrationPreset) => void;
-  applyPaymentPreset: (preset: DebugPaymentPreset) => void;
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
 };
@@ -138,13 +107,9 @@ const DebugContext = createContext<DebugContextValue | null>(null);
 const fallbackContext: DebugContextValue = {
   enabled: false,
   registrationPreset: debugRegistrationPresets.default,
-  paymentPreset: debugPaymentPresets.helcimApproved,
   registrationPresets: debugRegistrationPresets,
-  paymentPresets: debugPaymentPresets,
   setRegistrationPreset: () => undefined,
-  setPaymentPreset: () => undefined,
   applyRegistrationPreset: () => undefined,
-  applyPaymentPreset: () => undefined,
   isOpen: false,
   setIsOpen: () => undefined,
 };
@@ -167,9 +132,6 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
 
   const [registrationPreset, setRegistrationPreset] =
     useState<DebugRegistrationPreset>(debugRegistrationPresets.default);
-  const [paymentPreset, setPaymentPreset] = useState<DebugPaymentPreset>(
-    debugPaymentPresets.helcimApproved,
-  );
   const [isOpen, setIsOpen] = useState(false);
   const [debugRegisterDomain, setDebugRegisterDomain] = useState<string | null>(
     null,
@@ -221,19 +183,7 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
     applyFieldValue(form, "postalCode", preset.postalCode);
     applyFieldValue(form, "country", preset.country);
     applyFieldValue(form, "legalType", preset.legalType);
-    applyFieldValue(form, "useRegistrationBillingAddress", true);
     setRegistrationPreset(preset);
-  };
-
-  const applyPaymentPreset = (preset: DebugPaymentPreset) => {
-    const form = getRegistrationForm();
-    if (!form) return;
-
-    applyFieldValue(form, "cardHolderName", preset.cardHolderName);
-    applyFieldValue(form, "cardNumber", preset.cardNumber);
-    applyFieldValue(form, "cardExpiry", preset.cardExpiry);
-    applyFieldValue(form, "cardCvv", preset.cardCvv);
-    setPaymentPreset(preset);
   };
 
   useEffect(() => {
@@ -256,17 +206,13 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
     () => ({
       enabled: isDev,
       registrationPreset,
-      paymentPreset,
       registrationPresets: debugRegistrationPresets,
-      paymentPresets: debugPaymentPresets,
       setRegistrationPreset,
-      setPaymentPreset,
       applyRegistrationPreset,
-      applyPaymentPreset,
       isOpen,
       setIsOpen,
     }),
-    [isDev, registrationPreset, paymentPreset, isOpen],
+    [isDev, registrationPreset, isOpen],
   );
 
   if (!isDev) {
@@ -422,53 +368,6 @@ export function DebugContextProvider({ children }: { children: ReactNode }) {
                   disabled={!isRegisterRoute}
                   onClick={() => {
                     applyRegistrationPreset(registrationPreset);
-                  }}
-                  className={[
-                    "rounded border px-3 py-2 text-sm transition",
-                    isRegisterRoute
-                      ? "cursor-pointer border-white/10 bg-white/[0.02] text-white/70 hover:border-white/20 hover:text-white"
-                      : "cursor-not-allowed border-white/5 bg-white/[0.01] text-white/35",
-                  ].join(" ")}
-                >
-                  Fill
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <p className="mb-2 text-xs tracking-[0.2em] text-white/45 uppercase">
-                Payment info
-              </p>
-              <div className="flex gap-2">
-                <select
-                  value={
-                    Object.entries(debugPaymentPresets).find(
-                      ([, preset]) => preset === paymentPreset,
-                    )?.[0] ?? "helcimApproved"
-                  }
-                  disabled={!isRegisterRoute}
-                  onChange={(event) => {
-                    const presetKey = event.target
-                      .value as keyof typeof debugPaymentPresets;
-                    const nextPreset = debugPaymentPresets[presetKey];
-                    setPaymentPreset(nextPreset);
-                  }}
-                  className={[
-                    "min-w-0 flex-1 rounded border px-3 py-2 text-sm transition outline-none",
-                    isRegisterRoute
-                      ? "cursor-pointer border-white/10 bg-[#121212] text-white/80 focus:border-white/25"
-                      : "cursor-not-allowed border-white/5 bg-white/[0.01] text-white/35",
-                  ].join(" ")}
-                >
-                  <option value="helcimApproved">Helcim approved</option>
-                  <option value="helcimDecline">Helcim decline</option>
-                  <option value="amexApproved">Amex approved</option>
-                </select>
-                <button
-                  type="button"
-                  disabled={!isRegisterRoute}
-                  onClick={() => {
-                    applyPaymentPreset(paymentPreset);
                   }}
                   className={[
                     "rounded border px-3 py-2 text-sm transition",

@@ -43,11 +43,6 @@ const categories: Category[] = [
       "Card processing that keeps card data and PCI scope out of our app.",
     companies: [
       {
-        name: "Helcim",
-        url: "https://www.helcim.com",
-        detail: "Calgary, Alberta · founded 2006",
-      },
-      {
         name: "Paystone",
         url: "https://www.paystone.com",
         detail: "London, Ontario · founded 2009",

@@ -1,3 +1,10 @@
+/*
+ * ⚠️ EXPERIMENT WARNING — UNFINISHED
+ * Password reset email delivery is intentionally incomplete. This module only
+ * logs reset links in development and does not send email in production.
+ * A real implementation must use a reviewed mail provider and must never log
+ * or expose reset secrets outside the delivery mechanism.
+ */
 /**
  * Password reset email placeholder.
  *

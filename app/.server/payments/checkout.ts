@@ -1,17 +1,17 @@
 /**
- * Payment checkout flow.
+ * Placeholder payment checkout flow.
  *
- * This module owns the app-level conversion from validated form input into the
- * Helcim request shape and then executes the checkout. Route handlers do the
- * HTTP-facing validation; this file handles the business logic.
+ * Converts validated registration form input into a provider-neutral
+ * placeholder result. This module must not be described as real payment
+ * processing.
  */
 import {
-  processHelcimPayment,
-  type HelcimPaymentInput,
-  type HelcimPaymentResult,
-} from "../third-party/helcim";
+  processPlaceholderPayment,
+  type PlaceholderPaymentInput,
+  type PlaceholderPaymentResult,
+} from "./placeholder";
 
-export type PaymentResult = HelcimPaymentResult;
+export type PaymentResult = PlaceholderPaymentResult;
 
 export async function processCheckout(
   amountCents: number,
@@ -40,7 +40,7 @@ export async function processCheckout(
     };
   } = {},
 ): Promise<PaymentResult> {
-  const normalizedInput: HelcimPaymentInput = {
+  const normalizedInput: PlaceholderPaymentInput = {
     amountCents,
     currency,
     customerEmail: (options.customerEmail ?? "").trim(),
@@ -54,19 +54,8 @@ export async function processCheckout(
       expiryYear: paymentMethod.expiryYear,
       cvv: paymentMethod.cvv.trim(),
     },
-    billingAddress: options.billingAddress
-      ? {
-          firstName: options.billingAddress.firstName.trim(),
-          lastName: options.billingAddress.lastName.trim(),
-          address1: options.billingAddress.address1.trim(),
-          address2: options.billingAddress.address2?.trim() || undefined,
-          city: options.billingAddress.city.trim(),
-          state: options.billingAddress.state?.trim() || undefined,
-          postalCode: options.billingAddress.postalCode.trim(),
-          country: options.billingAddress.country.trim().toUpperCase(),
-        }
-      : undefined,
+    billingAddress: options.billingAddress,
   };
 
-  return processHelcimPayment(normalizedInput);
+  return processPlaceholderPayment(normalizedInput);
 }

@@ -72,7 +72,7 @@ try {
     return {
       id: `debug-user-${suffix}`,
       name: `Debug User ${pad2}`,
-      email: `jonathon.orsi+debug_${pad2}@gmail.com`,
+      email: `debug-user-${pad2}@example.com`,
       password: `Debug-Pass-${pad2}!`,
       tokenVersion: index % 7 === 0 ? 2 : 0,
       createdAt: nowSeconds() - index * DAY_SECONDS,
